@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SmartVenue.Business.Interfaces;
 using SmartVenue.Business.Services.Ticketing;
+using SmartVenue.Business.Services.Notifications;
 using SmartVenue.DataAccess.Context;
 using SmartVenue.Services;
 
@@ -25,6 +26,8 @@ namespace SmartVenue
             builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 
             builder.Services.AddScoped<IQrTicketService, QrTicketService>();
+
+            builder.Services.AddScoped<INotificationService, NotificationService>();
 
             builder.Services.AddControllersWithViews();
 
