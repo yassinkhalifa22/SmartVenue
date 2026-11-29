@@ -1,0 +1,14 @@
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using SmartVenue.Business.DTOs.Venue;
+
+namespace SmartVenue.Business.Interfaces.Services
+{
+    public interface IVenueCatalogService
+    {
+        Task<VenueOfferingDto> AddVenueOfferingAsync(CreateVenueOfferingDto dto);
+        Task<VenueOfferingDto?> UpdateVenueOfferingAsync(int offeringId, UpdateVenueOfferingDto dto);
+        Task<bool> DeleteVenueOfferingAsync(int offeringId);
+        Task<List<VenueOfferingDto>> GetVenueOfferingsAsync(int venueId);
+    }
+}
