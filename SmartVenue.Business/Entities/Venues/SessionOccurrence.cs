@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Text;
 
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using SmartVenue.Business.Common;
 using SmartVenue.Business.Entities.BookingEntities;
@@ -29,6 +30,7 @@ namespace SmartVenue.Business.Entities.Venues
         public SessionOccurrenceStatus Status { get; set; }
             = SessionOccurrenceStatus.Open;
 
+        [Timestamp]
         public byte[] RowVersion { get; set; } = Array.Empty<byte>();
 
         [NotMapped]
