@@ -9,6 +9,9 @@ namespace SmartVenue.DataAccess.Configurations.Booking
     {
         public void Configure(EntityTypeBuilder<Business.Entities.BookingEntities.Booking> builder)
         {
+            builder.Property(x => x.TotalAmount)
+                .HasPrecision(18, 2);
+
             builder.Property(b => b.RowVersion)
                 .IsRowVersion();
 

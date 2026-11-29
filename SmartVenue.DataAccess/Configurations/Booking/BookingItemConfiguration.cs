@@ -10,6 +10,12 @@ namespace SmartVenue.DataAccess.Configurations.Booking
     {
         public void Configure(EntityTypeBuilder<BookingItem> builder)
         {
+            builder.Property(x => x.LineTotal)
+                .HasPrecision(18, 2);
+
+            builder.Property(x => x.UnitPrice)
+                .HasPrecision(18, 2);
+
             builder.HasOne(i => i.Booking)
                 .WithMany(b => b.Items)
                 .HasForeignKey(i => i.BookingId)
