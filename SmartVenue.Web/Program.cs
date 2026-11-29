@@ -8,6 +8,8 @@ using SmartVenue.Business.Interfaces.Services.Identity;
 using SmartVenue.Business.Services;
 using SmartVenue.Business.Services.Identity;
 using SmartVenue.Business.Services.Venues;
+using SmartVenue.Business.Services.Ticketing;
+using SmartVenue.Business.Services.Notifications;
 using SmartVenue.DataAccess.Context;
 using SmartVenue.DataAccess.Seed;
 using SmartVenue.Services;
@@ -57,6 +59,8 @@ namespace SmartVenue
             builder.Services.AddScoped<IPlatformDashboardService, PlatformDashboardService>();
 
 
+
+            builder.Services.AddScoped<INotificationService, NotificationService>();
 
             builder.Services.AddControllersWithViews();
 

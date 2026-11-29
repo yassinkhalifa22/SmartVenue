@@ -1,0 +1,43 @@
+﻿@model List<SmartVenue.Business.DTOs.Notifications.NotificationDto>
+
+@{
+    ViewData["Title"] = "My Notifications";
+}
+
+<div class="container mt-4">
+    <h2>My Notifications</h2>
+
+    @if (!Model.Any())
+    {
+        <p class="text-muted">You have no notifications yet.</p>
+    }
+    else
+    {
+        @foreach (var notification in Model)
+        {
+            <div class="card p-3 mb-3 @(notification.IsRead ? "" : "border-warning")">
+                <h5>@notification.Title</h5>
+
+                <p>@notification.Message</p>
+
+                <p class="text-muted mb-2">
+                    @notification.CreatedAt.ToLocalTime().ToString("g")
+                </p>
+
+                @if (!notification.IsRead)
+                {
+                    <form asp-controller="Notification"
+                          asp-action="MarkAsRead"
+                          method="post">
+
+                        <input type="hidden" name="id" value="@notification.Id" />
+
+                        <button type="submit" class="btn btn-primary btn-sm">
+                            Mark as read
+                        </button>
+                    </form>
+                }
+            </div>
+        }
+    }
+</div>

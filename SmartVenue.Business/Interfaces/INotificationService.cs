@@ -1,0 +1,19 @@
+﻿using SmartVenue.Business.DTOs.Notifications;
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+namespace SmartVenue.Business.Interfaces
+{
+    public interface INotificationService
+    {
+        Task SendNotificationAsync(
+            SendNotificationDto dto);
+
+        Task<List<NotificationDto>> GetUserNotificationsAsync(
+            int userId);
+
+        Task<bool> MarkNotificationAsReadAsync(
+            int notificationId);
+    }
+}
