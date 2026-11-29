@@ -3,7 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace SmartVenue.Business.Interfaces.Services
+namespace SmartVenue.Business.Interfaces.Services.Identity
 {
     public interface IIdentityService
     {

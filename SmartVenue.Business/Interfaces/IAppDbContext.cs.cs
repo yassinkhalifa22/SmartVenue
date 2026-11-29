@@ -1,17 +1,20 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using SmartVenue.Business.Entities.BookingEntities;
 using SmartVenue.Business.Entities.Identity;
 using SmartVenue.Business.Entities.Notifications;
 using SmartVenue.Business.Entities.Ticketing;
 using SmartVenue.Business.Entities.Venues;
+using System;
+using System.Collections.Generic;
+using System.Text;
 
 namespace SmartVenue.Business.Interfaces
 {
     public interface IAppDbContext
     {
+        DatabaseFacade Database { get; }
+
         DbSet<ApplicationUser> ApplicationUsers { get; }
         DbSet<VenueJoinRequest> VenueJoinRequests { get; }
 
