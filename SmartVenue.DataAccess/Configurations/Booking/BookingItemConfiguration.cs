@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using SmartVenue.Business.Entities.BookingEntities;
 
-namespace SmartVenue.DataAccess.Configurations
+namespace SmartVenue.DataAccess.Configurations.Booking
 {
     public class BookingItemConfiguration
         : IEntityTypeConfiguration<BookingItem>

@@ -3,11 +3,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using SmartVenue.Business.Entities.BookingEntities;
 
-namespace SmartVenue.DataAccess.Configurations
+namespace SmartVenue.DataAccess.Configurations.Booking
 {
-    public class BookingConfiguration : IEntityTypeConfiguration<Booking>
+    public class BookingConfiguration : IEntityTypeConfiguration<Business.Entities.BookingEntities.Booking>
     {
-        public void Configure(EntityTypeBuilder<Booking> builder)
+        public void Configure(EntityTypeBuilder<Business.Entities.BookingEntities.Booking> builder)
         {
             builder.Property(b => b.RowVersion)
                 .IsRowVersion();
