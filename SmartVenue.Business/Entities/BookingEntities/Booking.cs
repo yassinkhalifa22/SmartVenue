@@ -6,7 +6,7 @@ using SmartVenue.Business.Entities.Ticketing;
 
 namespace SmartVenue.Business.Entities.BookingEntities
 {
-    public class Booking : BaseEntity
+     public class Booking : BaseEntity
     {
         public string BookingCode { get; set; } = string.Empty;
 
