@@ -1,10 +1,13 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using SmartVenue.Business.Entities.Identity;
 using SmartVenue.Business.Interfaces;
 using SmartVenue.Business.Interfaces.Services;
+using SmartVenue.Business.Interfaces.Services.Identity;
 using SmartVenue.Business.Services;
 using SmartVenue.Business.Services.Identity;
+using SmartVenue.Business.Services.Venues;
 using SmartVenue.DataAccess.Context;
 using SmartVenue.DataAccess.Seed;
 using SmartVenue.Services;
@@ -49,6 +52,11 @@ namespace SmartVenue
             builder.Services.AddHttpContextAccessor();
             builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
             builder.Services.AddScoped<IIdentityService, IdentityService>();
+            builder.Services.AddScoped<IVenueOnboardingService, VenueOnboardingService>();
+            builder.Services.AddScoped<IVenueManagementService, VenueManagementService>(); // Member 1
+            builder.Services.AddScoped<IPlatformDashboardService, PlatformDashboardService>();
+
+
 
             builder.Services.AddControllersWithViews();
 
