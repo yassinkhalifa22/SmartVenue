@@ -2,42 +2,53 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using SmartVenue.Business.Entities.Identity;
 using SmartVenue.Business.Interfaces;
-using SmartVenue.Business.Services.Ticketing;
+using SmartVenue.Business.Interfaces.Services;
+using SmartVenue.Business.Services;
+using SmartVenue.Business.Services.Identity;
 using SmartVenue.DataAccess.Context;
+using SmartVenue.DataAccess.Seed;
 using SmartVenue.Services;
 
 namespace SmartVenue
 {
     public class Program
     {
-        public static void Main(string[] args)
+        public static async Task Main(string[] args)
         {
             var builder = WebApplication.CreateBuilder(args);
 
-            // Register DbContext
+            // ---- Data ----
             builder.Services.AddDbContext<SmartVenueDbContext>(options =>
                 options.UseSqlServer(
                     builder.Configuration.GetConnectionString("DefaultConnection")));
+            builder.Services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<SmartVenueDbContext>());
 
-
-
-
-            builder.Services.AddScoped<IAppDbContext>(provider =>
-                provider.GetRequiredService<SmartVenueDbContext>());
-
-
+            // ---- Identity (int keys) + cookie auth ----
             builder.Services
-                .AddIdentity<ApplicationUser, IdentityRole<int>>()
+                .AddIdentity<ApplicationUser, IdentityRole<int>>(options =>
+                {
+                    options.User.RequireUniqueEmail = true;
+                    options.Password.RequiredLength = 8;
+                    options.Password.RequireNonAlphanumeric = false;
+                    options.Lockout.MaxFailedAccessAttempts = 5;
+                    options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(10);
+                })
                 .AddEntityFrameworkStores<SmartVenueDbContext>()
                 .AddDefaultTokenProviders();
 
+            builder.Services.ConfigureApplicationCookie(options =>
+            {
+                options.LoginPath = "/Auth/Login";
+                options.LogoutPath = "/Auth/Logout";
+                options.AccessDeniedPath = "/Auth/AccessDenied";
+                options.SlidingExpiration = true;
+                options.ExpireTimeSpan = TimeSpan.FromDays(7);
+            });
 
-
+            // ---- App services ----
             builder.Services.AddHttpContextAccessor();
-
             builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
-
-            builder.Services.AddScoped<IQrTicketService, QrTicketService>();
+            builder.Services.AddScoped<IIdentityService, IdentityService>();
 
             builder.Services.AddControllersWithViews();
 
@@ -52,6 +63,7 @@ namespace SmartVenue
             app.UseHttpsRedirection();
             app.UseRouting();
 
+            app.UseAuthentication();
             app.UseAuthorization();
 
             app.MapStaticAssets();
@@ -60,6 +72,12 @@ namespace SmartVenue
                 name: "default",
                 pattern: "{controller=Home}/{action=Index}/{id?}")
                 .WithStaticAssets();
+
+            // Demo data (roles, accounts, Swimming Pool + Cinema). Idempotent.
+            if (app.Environment.IsDevelopment())
+            {
+                await DataSeeder.SeedAsync(app.Services);
+            }
 
             app.Run();
         }
