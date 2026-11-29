@@ -1,4 +1,6 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using SmartVenue.Business.Entities.Identity;
 using SmartVenue.Business.Interfaces;
 using SmartVenue.Business.Services.Ticketing;
 using SmartVenue.DataAccess.Context;
@@ -17,8 +19,19 @@ namespace SmartVenue
                 options.UseSqlServer(
                     builder.Configuration.GetConnectionString("DefaultConnection")));
 
+
+
+
             builder.Services.AddScoped<IAppDbContext>(provider =>
                 provider.GetRequiredService<SmartVenueDbContext>());
+
+
+            builder.Services
+                .AddIdentity<ApplicationUser, IdentityRole<int>>()
+                .AddEntityFrameworkStores<SmartVenueDbContext>()
+                .AddDefaultTokenProviders();
+
+
 
             builder.Services.AddHttpContextAccessor();
 

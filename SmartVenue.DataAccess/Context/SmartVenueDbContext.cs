@@ -54,6 +54,16 @@ namespace SmartVenue.DataAccess.Context
 
             builder.ApplyConfigurationsFromAssembly(
                 typeof(SmartVenueDbContext).Assembly);
+
+            // Rule from the plan: every FK uses Restrict delete behaviour.
+            // Identity own tables (UserRoles, UserClaims...) keep their defaults.
+            foreach (var fk in builder.Model.GetEntityTypes()
+                .Where(t => t.ClrType.Namespace != null &&
+                            t.ClrType.Namespace.StartsWith("SmartVenue.Business.Entities"))
+                .SelectMany(t => t.GetForeignKeys()))
+            {
+                fk.DeleteBehavior = DeleteBehavior.Restrict;
+            }
         }
 
         public override int SaveChanges(bool acceptAllChangesOnSuccess)
