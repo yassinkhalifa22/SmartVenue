@@ -1,6 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
-using SmartVenue.Business.Interfaces.Services;
-using SmartVenue.Business.Services.Venues;
+using SmartVenue.Business.Interfaces.Venues;
 
 namespace SmartVenue.Business.Services.Venues
 {

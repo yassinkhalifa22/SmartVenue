@@ -1,6 +1,6 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using SmartVenue.Business.Interfaces.Services.Identity;
+using SmartVenue.Business.Interfaces.Identity;
 using System.Security.Claims;
 
 namespace SmartVenue.Web.Controllers.Identity

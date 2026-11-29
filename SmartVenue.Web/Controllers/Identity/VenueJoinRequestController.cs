@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using SmartVenue.Business.Constants;
 using SmartVenue.Business.DTOs.Administration;
 using SmartVenue.Business.Enums;
-using SmartVenue.Business.Interfaces.Services.Identity;
+using SmartVenue.Business.Interfaces.Identity;
 using System.Security.Claims;
 
 namespace SmartVenue.Web.Controllers.Identity

@@ -1,8 +1,8 @@
 ﻿
 using Microsoft.AspNetCore.Mvc;
 using SmartVenue.Business.DTOs.Ticketing;
-using SmartVenue.Business.Interfaces;
 using QRCoder;
+using SmartVenue.Business.Interfaces.QrTickets;
 
 namespace SmartVenue.Controllers
 {

@@ -1,7 +1,7 @@
 using System.Threading.Tasks;
 using SmartVenue.Business.DTOs.Venue;
 
-namespace SmartVenue.Business.Interfaces.Services
+namespace SmartVenue.Business.Interfaces.Venues
 {
     public interface IVenueManagementService
     {

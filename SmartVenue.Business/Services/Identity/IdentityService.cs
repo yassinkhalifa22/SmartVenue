@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using SmartVenue.Business.Constants;
 using SmartVenue.Business.DTOs.Identity;
 using SmartVenue.Business.Entities.Identity;
-using SmartVenue.Business.Interfaces.Services.Identity;
+using SmartVenue.Business.Interfaces.Identity;
 using System;
 using System.Collections.Generic;
 using System.Text;

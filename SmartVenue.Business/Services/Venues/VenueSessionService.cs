@@ -7,7 +7,7 @@ using SmartVenue.Business.DTOs.Venue;
 using SmartVenue.Business.Entities.Venues;
 using SmartVenue.Business.Enums;
 using SmartVenue.Business.Interfaces;
-using SmartVenue.Business.Interfaces.Services;
+using SmartVenue.Business.Interfaces.Venues;
 
 namespace SmartVenue.Business.Services.Venues
 {

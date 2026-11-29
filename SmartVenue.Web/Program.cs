@@ -3,16 +3,17 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SmartVenue.Business.Entities.Identity;
 using SmartVenue.Business.Interfaces;
-using SmartVenue.Business.Interfaces.Services;
-using SmartVenue.Business.Interfaces.Services.Identity;
+using SmartVenue.Business.Interfaces.Venues;
 using SmartVenue.Business.Services;
 using SmartVenue.Business.Services.Identity;
 using SmartVenue.Business.Services.Venues;
 using SmartVenue.Business.Services.Ticketing;
-using SmartVenue.Business.Services.Notifications;
 using SmartVenue.DataAccess.Context;
 using SmartVenue.DataAccess.Seed;
 using SmartVenue.Services;
+using SmartVenue.Business.Interfaces.Identity;
+using SmartVenue.Business.Interfaces.Notifications;
+using SmartVenue.Business.Services.Notifications;
 
 namespace SmartVenue
 {

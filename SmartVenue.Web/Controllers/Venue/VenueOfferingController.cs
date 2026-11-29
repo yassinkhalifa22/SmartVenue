@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using SmartVenue.Business.DTOs.Venue;
 using SmartVenue.Business.Interfaces;
-using SmartVenue.Business.Interfaces.Services;
+using SmartVenue.Business.Interfaces.Venues;
 using SmartVenue.Business.Services.Venues;
 
 namespace SmartVenue.Web.Controllers.Venue

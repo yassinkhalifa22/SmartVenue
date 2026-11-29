@@ -4,7 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace SmartVenue.Business.Interfaces.Services.Identity
+namespace SmartVenue.Business.Interfaces.Identity
 {
     public interface IVenueOnboardingService
     {

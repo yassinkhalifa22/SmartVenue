@@ -5,7 +5,7 @@ using SmartVenue.Business.DTOs.Administration;
 using SmartVenue.Business.Entities.Identity;
 using SmartVenue.Business.Enums;
 using SmartVenue.Business.Interfaces;
-using SmartVenue.Business.Interfaces.Services.Identity;
+using SmartVenue.Business.Interfaces.Identity;
 using System;
 using System.Collections.Generic;
 using System.Text;

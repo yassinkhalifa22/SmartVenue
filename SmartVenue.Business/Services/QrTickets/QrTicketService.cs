@@ -7,6 +7,7 @@ using SmartVenue.Business.DTOs.Ticketing;
 using SmartVenue.Business.Entities.Ticketing;
 using SmartVenue.Business.Enums;
 using SmartVenue.Business.Interfaces;
+using SmartVenue.Business.Interfaces.QrTickets;
 
 namespace SmartVenue.Business.Services.Ticketing
 {

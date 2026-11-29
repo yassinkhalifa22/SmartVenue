@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 using SmartVenue.Business.Interfaces;
+using SmartVenue.Business.Interfaces.Notifications;
 
 namespace SmartVenue.Web.Controllers
 {
