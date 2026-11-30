@@ -1,21 +1,26 @@
+
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+
 using SmartVenue.Business.Entities.Identity;
 using SmartVenue.Business.Interfaces;
 using SmartVenue.Business.Interfaces.Venues;
+using SmartVenue.Business.Interfaces.Identity;
+using SmartVenue.Business.Interfaces.Notifications;
+using SmartVenue.Business.Interfaces.Booking;
+using SmartVenue.Business.Interfaces.QrTickets;
+
 using SmartVenue.Business.Services;
 using SmartVenue.Business.Services.Identity;
 using SmartVenue.Business.Services.Venues;
 using SmartVenue.Business.Services.Ticketing;
+using SmartVenue.Business.Services.Notifications;
+using SmartVenue.Business.Services.Booking;
+
 using SmartVenue.DataAccess.Context;
 using SmartVenue.DataAccess.Seed;
 using SmartVenue.Services;
-using SmartVenue.Business.Interfaces.Identity;
-using SmartVenue.Business.Interfaces.Notifications;
-using SmartVenue.Business.Services.Notifications;
-using SmartVenue.Business.Interfaces.Booking;
-using SmartVenue.Business.Services.Booking;
 
 namespace SmartVenue
 {
@@ -29,9 +34,11 @@ namespace SmartVenue
             builder.Services.AddDbContext<SmartVenueDbContext>(options =>
                 options.UseSqlServer(
                     builder.Configuration.GetConnectionString("DefaultConnection")));
-            builder.Services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<SmartVenueDbContext>());
 
-            // ---- Identity (int keys) + cookie auth ----
+            builder.Services.AddScoped<IAppDbContext>(
+                sp => sp.GetRequiredService<SmartVenueDbContext>());
+
+            // ---- Identity ----
             builder.Services
                 .AddIdentity<ApplicationUser, IdentityRole<int>>(options =>
                 {
@@ -55,16 +62,21 @@ namespace SmartVenue
 
             // ---- App services ----
             builder.Services.AddHttpContextAccessor();
+
             builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
             builder.Services.AddScoped<IIdentityService, IdentityService>();
+
             builder.Services.AddScoped<IVenueOnboardingService, VenueOnboardingService>();
-            builder.Services.AddScoped<IVenueManagementService, VenueManagementService>(); // Member 1
+            builder.Services.AddScoped<IVenueManagementService, VenueManagementService>();
             builder.Services.AddScoped<IPlatformDashboardService, PlatformDashboardService>();
 
-
-
             builder.Services.AddScoped<INotificationService, NotificationService>();
+
+            // ---- Booking ----
             builder.Services.AddScoped<IBookingService, BookingService>();
+
+            // ---- QR Tickets ----
+            builder.Services.AddScoped<IQrTicketService, QrTicketService>();
 
             builder.Services.AddControllersWithViews();
 
@@ -89,7 +101,7 @@ namespace SmartVenue
                 pattern: "{controller=Home}/{action=Index}/{id?}")
                 .WithStaticAssets();
 
-            // Demo data (roles, accounts, Swimming Pool + Cinema). Idempotent.
+            // ---- Development Seed ----
             if (app.Environment.IsDevelopment())
             {
                 await DataSeeder.SeedAsync(app.Services);

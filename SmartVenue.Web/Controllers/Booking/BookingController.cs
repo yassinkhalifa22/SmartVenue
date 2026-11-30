@@ -40,7 +40,7 @@ namespace SmartVenue.Controllers.Booking
             if (booking == null)
                 return NotFound();
 
-            return Ok(booking);
+            return View(booking);
         }
 
         [HttpGet("MyBookings")]
@@ -54,7 +54,7 @@ namespace SmartVenue.Controllers.Booking
             var bookings = await _bookingService
                 .GetCustomerBookingsAsync(user.Id);
 
-            return Ok(bookings);
+            return View(bookings);
         }
 
         [HttpGet("AvailableCapacity")]
@@ -95,6 +95,7 @@ namespace SmartVenue.Controllers.Booking
             }
         }
 
+
         [HttpPost("Cancel/{id}")]
         public async Task<IActionResult> Cancel(int id)
         {
@@ -108,16 +109,14 @@ namespace SmartVenue.Controllers.Booking
 
             if (!result)
             {
-                return BadRequest(new
-                {
-                    Message = "Booking cannot be cancelled."
-                });
+                TempData["BookingError"] = "Booking cannot be cancelled.";
+                return RedirectToAction(nameof(MyBookings));
             }
 
-            return Ok(new
-            {
-                Message = "Booking cancelled successfully."
-            });
+            TempData["BookingSuccess"] = "Booking cancelled successfully.";
+
+            return RedirectToAction(nameof(MyBookings));
         }
+
     }
 }

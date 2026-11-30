@@ -1,11 +1,13 @@
 ﻿
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 using SmartVenue.Business.DTOs.Ticketing;
 using QRCoder;
 using SmartVenue.Business.Interfaces.QrTickets;
 
 namespace SmartVenue.Controllers
 {
+    [Authorize]
     public class QrController : Controller
     {
         private readonly IQrTicketService _qrTicketService;
@@ -15,45 +17,39 @@ namespace SmartVenue.Controllers
             _qrTicketService = qrTicketService;
         }
 
-        // GET: Qr/Generate
-        [HttpGet]
-        public IActionResult Generate()
-        {
-            return View();
-        }
-
         // POST: Qr/Generate
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Generate(GenerateQrTicketDto dto)
         {
             if (!ModelState.IsValid)
-                return View(dto);
+                return BadRequest(ModelState);
 
             try
             {
                 var ticket = await _qrTicketService.GenerateQrTicketAsync(dto);
 
-                // Generate QR Code
                 using var qrGenerator = new QRCodeGenerator();
 
                 using var qrCodeData = qrGenerator.CreateQrCode(
                     ticket.Token,
-                    QRCodeGenerator.ECCLevel.Q
-                );
+                    QRCodeGenerator.ECCLevel.Q);
 
                 var qrCode = new PngByteQRCode(qrCodeData);
-
                 byte[] qrCodeBytes = qrCode.GetGraphic(20);
 
                 ViewBag.QrCodeImage = Convert.ToBase64String(qrCodeBytes);
 
                 return View("Ticket", ticket);
             }
+            catch (UnauthorizedAccessException)
+            {
+                return Forbid();
+            }
             catch (Exception ex)
             {
                 ModelState.AddModelError(string.Empty, ex.Message);
-                return View(dto);
+                return BadRequest(ModelState);
             }
         }
 
@@ -61,13 +57,19 @@ namespace SmartVenue.Controllers
         [HttpGet]
         public async Task<IActionResult> Details(int id)
         {
-            var ticket = await _qrTicketService
-                .GetQrTicketByIdAsync(id);
+            try
+            {
+                var ticket = await _qrTicketService.GetQrTicketByIdAsync(id);
 
-            if (ticket == null)
-                return NotFound();
+                if (ticket == null)
+                    return NotFound();
 
-            return View(ticket);
+                return View(ticket);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Forbid();
+            }
         }
 
         // POST: Qr/Revoke/5
@@ -75,13 +77,19 @@ namespace SmartVenue.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Revoke(int id)
         {
-            var result = await _qrTicketService
-                .RevokeQrTicketAsync(id);
+            try
+            {
+                var result = await _qrTicketService.RevokeQrTicketAsync(id);
 
-            if (!result)
-                return NotFound();
+                if (!result)
+                    return NotFound();
 
-            return RedirectToAction(nameof(Details), new { id });
+                return RedirectToAction(nameof(Details), new { id });
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Forbid();
+            }
         }
     }
 }

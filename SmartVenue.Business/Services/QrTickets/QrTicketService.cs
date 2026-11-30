@@ -24,28 +24,34 @@ namespace SmartVenue.Business.Services.Ticketing
             _currentUser = currentUser;
         }
 
-        // 1. Generate a new QR Ticket
-        public async Task<QrTicketDto> GenerateQrTicketAsync(
-            GenerateQrTicketDto dto)
+        // Generate QR Ticket
+        public async Task<QrTicketDto> GenerateQrTicketAsync(GenerateQrTicketDto dto)
         {
+            var userId = _currentUser.UserId;
+
+            if (userId == null)
+                throw new UnauthorizedAccessException("You must be logged in.");
+
             var booking = await _context.Bookings
                 .FirstOrDefaultAsync(b => b.Id == dto.BookingId);
 
             if (booking == null)
                 throw new Exception("Booking not found.");
 
+            // Ensure the booking belongs to the current user
+            if (booking.CustomerId != userId.Value)
+                throw new UnauthorizedAccessException("You are not allowed to access this booking.");
+
             if (booking.Status != BookingStatus.Confirmed)
-                throw new Exception(
-                    "QR Ticket can only be generated for confirmed bookings.");
+                throw new Exception("QR Ticket can only be generated for confirmed bookings.");
 
             var existingTicket = await _context.QrTickets
                 .AnyAsync(t => t.BookingId == dto.BookingId);
 
             if (existingTicket)
-                throw new Exception(
-                    "A QR Ticket already exists for this booking.");
+                throw new Exception("A QR Ticket already exists for this booking.");
 
-            // Generate a secure random token
+            // Generate secure random token
             var tokenBytes = RandomNumberGenerator.GetBytes(32);
 
             var token = Convert.ToBase64String(tokenBytes)
@@ -53,9 +59,7 @@ namespace SmartVenue.Business.Services.Ticketing
                 .Replace("/", "_")
                 .TrimEnd('=');
 
-            // Store only the token hash
             var tokenHash = GenerateTokenHash(token);
-
             var now = DateTime.UtcNow;
 
             var ticket = new QrTicket
@@ -65,13 +69,12 @@ namespace SmartVenue.Business.Services.Ticketing
                 Status = TicketStatus.Active,
                 IssuedAt = now,
                 CreatedAt = now,
-                CreatedBy = _currentUser.UserId
+                CreatedBy = userId
             };
 
             await _context.QrTickets.AddAsync(ticket);
             await _context.SaveChangesAsync();
 
-            // Return the original token only once
             return new QrTicketDto
             {
                 Id = ticket.Id,
@@ -83,9 +86,8 @@ namespace SmartVenue.Business.Services.Ticketing
             };
         }
 
-        // 2. Validate an existing QR Ticket
-        public async Task<bool> ValidateQrTicketAsync(
-            ValidateQrTicketDto dto)
+        // Validate QR Ticket
+        public async Task<bool> ValidateQrTicketAsync(ValidateQrTicketDto dto)
         {
             if (string.IsNullOrWhiteSpace(dto.Token))
                 return false;
@@ -93,8 +95,7 @@ namespace SmartVenue.Business.Services.Ticketing
             var tokenHash = GenerateTokenHash(dto.Token);
 
             var ticket = await _context.QrTickets
-                .FirstOrDefaultAsync(t =>
-                    t.TicketCodeHash == tokenHash);
+                .FirstOrDefaultAsync(t => t.TicketCodeHash == tokenHash);
 
             if (ticket == null)
                 return false;
@@ -109,15 +110,24 @@ namespace SmartVenue.Business.Services.Ticketing
             return true;
         }
 
-        // 3. Get QR Ticket by ID
-        public async Task<QrTicketDto?> GetQrTicketByIdAsync(
-            int ticketId)
+        // Get QR Ticket
+        public async Task<QrTicketDto?> GetQrTicketByIdAsync(int ticketId)
         {
+            var userId = _currentUser.UserId;
+
+            if (userId == null)
+                throw new UnauthorizedAccessException("You must be logged in.");
+
             var ticket = await _context.QrTickets
+                .Include(t => t.Booking)
                 .FirstOrDefaultAsync(t => t.Id == ticketId);
 
             if (ticket == null)
                 return null;
+
+            // Ensure ticket belongs to current user
+            if (ticket.Booking.CustomerId != userId.Value)
+                throw new UnauthorizedAccessException("You are not allowed to access this ticket.");
 
             return new QrTicketDto
             {
@@ -130,29 +140,38 @@ namespace SmartVenue.Business.Services.Ticketing
             };
         }
 
-        // 4. Revoke QR Ticket
-        public async Task<bool> RevokeQrTicketAsync(
-            int ticketId)
+        // Revoke QR Ticket
+        public async Task<bool> RevokeQrTicketAsync(int ticketId)
         {
+            var userId = _currentUser.UserId;
+
+            if (userId == null)
+                throw new UnauthorizedAccessException("You must be logged in.");
+
             var ticket = await _context.QrTickets
+                .Include(t => t.Booking)
                 .FirstOrDefaultAsync(t => t.Id == ticketId);
 
             if (ticket == null)
                 return false;
+
+            // Ensure ticket belongs to current user
+            if (ticket.Booking.CustomerId != userId.Value)
+                throw new UnauthorizedAccessException("You are not allowed to access this ticket.");
 
             if (ticket.Status != TicketStatus.Active)
                 return false;
 
             ticket.Status = TicketStatus.Revoked;
             ticket.UpdatedAt = DateTime.UtcNow;
-            ticket.UpdatedBy = _currentUser.UserId;
+            ticket.UpdatedBy = userId;
 
             await _context.SaveChangesAsync();
 
             return true;
         }
 
-        // Generate SHA256 hash for the token
+        // Hash QR Token
         private static string GenerateTokenHash(string token)
         {
             var bytes = Encoding.UTF8.GetBytes(token);
