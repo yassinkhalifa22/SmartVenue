@@ -33,7 +33,7 @@ namespace SmartVenue.DataAccess.Configurations.Booking
             builder.HasOne(b => b.SessionOccurrence)
                 .WithMany(o => o.Bookings)
                 .HasForeignKey(b => b.SessionOccurrenceId)
-                .OnDelete(DeleteBehavior.Cascade);
+                .OnDelete(DeleteBehavior.Restrict);
         }
     }
 }

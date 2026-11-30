@@ -26,7 +26,7 @@ namespace SmartVenue.Business.Interfaces
         DbSet<SessionTicketType> SessionTicketTypes { get; }
         DbSet<SessionOccurrence> SessionOccurrences { get; }
 
-        DbSet<Booking> Bookings { get; }
+        DbSet<SmartVenue.Business.Entities.BookingEntities.Booking> Bookings { get; }
         DbSet<BookingItem> BookingItems { get; }
         DbSet<BookingStatusHistory> BookingStatusHistories { get; }
 

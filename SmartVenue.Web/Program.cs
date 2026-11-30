@@ -14,6 +14,8 @@ using SmartVenue.Services;
 using SmartVenue.Business.Interfaces.Identity;
 using SmartVenue.Business.Interfaces.Notifications;
 using SmartVenue.Business.Services.Notifications;
+using SmartVenue.Business.Interfaces.Booking;
+using SmartVenue.Business.Services.Booking;
 
 namespace SmartVenue
 {
@@ -62,6 +64,7 @@ namespace SmartVenue
 
 
             builder.Services.AddScoped<INotificationService, NotificationService>();
+            builder.Services.AddScoped<IBookingService, BookingService>();
 
             builder.Services.AddControllersWithViews();
 
