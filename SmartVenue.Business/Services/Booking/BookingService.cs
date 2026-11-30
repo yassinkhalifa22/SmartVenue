@@ -21,7 +21,6 @@ namespace SmartVenue.Business.Services.Booking
             _currentUser = currentUser;
         }
 
-
         public async Task<BookingDto> CreateBookingAsync(
             int customerId,
             CreateBookingDto dto)
@@ -153,8 +152,6 @@ namespace SmartVenue.Business.Services.Booking
             }
         }
 
-
-
         public async Task<bool> CancelBookingAsync(int bookingId, int customerId)
         {
             await using var transaction =
@@ -164,6 +161,7 @@ namespace SmartVenue.Business.Services.Booking
             {
                 var booking = await _context.Bookings
                     .Include(b => b.SessionOccurrence)
+                    .Include(b => b.QrTicket)
                     .FirstOrDefaultAsync(b =>
                         b.Id == bookingId &&
                         b.CustomerId == customerId);
@@ -180,13 +178,22 @@ namespace SmartVenue.Business.Services.Booking
 
                 var oldStatus = booking.Status;
 
+                // Return reserved capacity
                 occurrence.ReservedCount -= booking.TotalPeople;
 
+                // Cancel booking
                 booking.Status = BookingStatus.Cancelled;
                 booking.CancelledAt = DateTime.UtcNow;
                 booking.UpdatedAt = DateTime.UtcNow;
                 booking.UpdatedBy = _currentUser.UserId;
 
+                // Revoke QR ticket if it exists
+                if (booking.QrTicket != null)
+                {
+                    booking.QrTicket.Status = TicketStatus.Revoked;
+                }
+
+                // Record status history
                 var history = new BookingStatusHistory
                 {
                     BookingId = booking.Id,
@@ -217,8 +224,6 @@ namespace SmartVenue.Business.Services.Booking
                 throw;
             }
         }
-
-
 
         public async Task<BookingDto?> GetBookingByIdAsync(int bookingId)
         {
@@ -253,8 +258,6 @@ namespace SmartVenue.Business.Services.Booking
                 })
                 .FirstOrDefaultAsync();
         }
-
-
 
         public async Task<List<BookingDto>> GetCustomerBookingsAsync(int customerId)
         {
@@ -291,7 +294,6 @@ namespace SmartVenue.Business.Services.Booking
                 .ToListAsync();
         }
 
-
         public async Task<int> GetAvailableCapacityAsync(int sessionOccurrenceId)
         {
             var occurrence = await _context.SessionOccurrences
@@ -303,7 +305,6 @@ namespace SmartVenue.Business.Services.Booking
 
             return Math.Max(0, occurrence.Capacity - occurrence.ReservedCount);
         }
-
 
         public async Task<bool> ValidateBookingAsync(CreateBookingDto dto)
         {
@@ -354,9 +355,6 @@ namespace SmartVenue.Business.Services.Booking
             return validTicketTypes == ticketTypeIds.Count;
         }
 
-
-
-
         public async Task<bool> ChangeBookingStatusAsync(
             int bookingId,
             string newStatus,
@@ -404,7 +402,5 @@ namespace SmartVenue.Business.Services.Booking
 
             return true;
         }
-
-
     }
 }
