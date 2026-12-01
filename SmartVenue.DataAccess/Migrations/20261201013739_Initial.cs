@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace SmartVenue.DataAccess.Migrations
 {
     /// <inheritdoc />
-    public partial class InitialCreate : Migration
+    public partial class Initial : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -227,33 +227,6 @@ namespace SmartVenue.DataAccess.Migrations
                         name: "FK_Venues_AspNetUsers_OwnerId",
                         column: x => x.OwnerId,
                         principalTable: "AspNetUsers",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Restrict);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "OccupancyRecords",
-                columns: table => new
-                {
-                    Id = table.Column<int>(type: "int", nullable: false)
-                        .Annotation("SqlServer:Identity", "1, 1"),
-                    VenueId = table.Column<int>(type: "int", nullable: false),
-                    OccupancyCount = table.Column<int>(type: "int", nullable: false),
-                    Delta = table.Column<int>(type: "int", nullable: false),
-                    VisitId = table.Column<int>(type: "int", nullable: true),
-                    RecordedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    CreatedBy = table.Column<int>(type: "int", nullable: true),
-                    UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
-                    UpdatedBy = table.Column<int>(type: "int", nullable: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_OccupancyRecords", x => x.Id);
-                    table.ForeignKey(
-                        name: "FK_OccupancyRecords_Venues_VenueId",
-                        column: x => x.VenueId,
-                        principalTable: "Venues",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Restrict);
                 });
@@ -659,8 +632,8 @@ namespace SmartVenue.DataAccess.Migrations
                     Status = table.Column<int>(type: "int", nullable: false),
                     CheckInAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     CheckOutAt = table.Column<DateTime>(type: "datetime2", nullable: true),
-                    CheckedInByUserId = table.Column<int>(type: "int", nullable: true),
-                    CheckedOutByUserId = table.Column<int>(type: "int", nullable: true),
+                    CheckedInByEmployeeId = table.Column<int>(type: "int", nullable: true),
+                    CheckedOutByEmployeeId = table.Column<int>(type: "int", nullable: true),
                     EntryMethod = table.Column<int>(type: "int", nullable: false),
                     ExitMethod = table.Column<int>(type: "int", nullable: true),
                     CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
@@ -690,9 +663,54 @@ namespace SmartVenue.DataAccess.Migrations
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
+                        name: "FK_Visits_VenueEmployees_CheckedInByEmployeeId",
+                        column: x => x.CheckedInByEmployeeId,
+                        principalTable: "VenueEmployees",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_Visits_VenueEmployees_CheckedOutByEmployeeId",
+                        column: x => x.CheckedOutByEmployeeId,
+                        principalTable: "VenueEmployees",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
                         name: "FK_Visits_Venues_VenueId",
                         column: x => x.VenueId,
                         principalTable: "Venues",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "OccupancyRecords",
+                columns: table => new
+                {
+                    Id = table.Column<int>(type: "int", nullable: false)
+                        .Annotation("SqlServer:Identity", "1, 1"),
+                    VenueId = table.Column<int>(type: "int", nullable: false),
+                    OccupancyCount = table.Column<int>(type: "int", nullable: false),
+                    Delta = table.Column<int>(type: "int", nullable: false),
+                    VisitId = table.Column<int>(type: "int", nullable: true),
+                    RecordedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    CreatedBy = table.Column<int>(type: "int", nullable: true),
+                    UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    UpdatedBy = table.Column<int>(type: "int", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_OccupancyRecords", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_OccupancyRecords_Venues_VenueId",
+                        column: x => x.VenueId,
+                        principalTable: "Venues",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_OccupancyRecords_Visits_VisitId",
+                        column: x => x.VisitId,
+                        principalTable: "Visits",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Restrict);
                 });
@@ -782,6 +800,11 @@ namespace SmartVenue.DataAccess.Migrations
                 columns: new[] { "VenueId", "RecordedAt" });
 
             migrationBuilder.CreateIndex(
+                name: "IX_OccupancyRecords_VisitId",
+                table: "OccupancyRecords",
+                column: "VisitId");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_QrTickets_BookingId",
                 table: "QrTickets",
                 column: "BookingId",
@@ -866,6 +889,16 @@ namespace SmartVenue.DataAccess.Migrations
                 column: "VenueOfferingId");
 
             migrationBuilder.CreateIndex(
+                name: "IX_Visits_CheckedInByEmployeeId",
+                table: "Visits",
+                column: "CheckedInByEmployeeId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Visits_CheckedOutByEmployeeId",
+                table: "Visits",
+                column: "CheckedOutByEmployeeId");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_Visits_QrTicketId",
                 table: "Visits",
                 column: "QrTicketId");
@@ -919,9 +952,6 @@ namespace SmartVenue.DataAccess.Migrations
                 name: "OccupancyRecords");
 
             migrationBuilder.DropTable(
-                name: "VenueEmployees");
-
-            migrationBuilder.DropTable(
                 name: "VenueImages");
 
             migrationBuilder.DropTable(
@@ -931,16 +961,19 @@ namespace SmartVenue.DataAccess.Migrations
                 name: "VenuePolicies");
 
             migrationBuilder.DropTable(
-                name: "Visits");
-
-            migrationBuilder.DropTable(
                 name: "AspNetRoles");
 
             migrationBuilder.DropTable(
                 name: "SessionTicketTypes");
 
             migrationBuilder.DropTable(
+                name: "Visits");
+
+            migrationBuilder.DropTable(
                 name: "QrTickets");
+
+            migrationBuilder.DropTable(
+                name: "VenueEmployees");
 
             migrationBuilder.DropTable(
                 name: "Bookings");

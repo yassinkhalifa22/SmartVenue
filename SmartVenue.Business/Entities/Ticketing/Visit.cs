@@ -1,6 +1,7 @@
 ﻿
 using SmartVenue.Business.Common;
 using SmartVenue.Business.Entities.BookingEntities;
+using SmartVenue.Business.Entities.Identity;
 using SmartVenue.Business.Entities.Venues;
 using SmartVenue.Business.Enums;
 
@@ -27,8 +28,13 @@ namespace SmartVenue.Business.Entities.Ticketing
         public DateTime CheckInAt { get; set; }
         public DateTime? CheckOutAt { get; set; }
 
-        public int? CheckedInByUserId { get; set; }
-        public int? CheckedOutByUserId { get; set; }
+        // Venue employee who performed check-in.
+        public int? CheckedInByEmployeeId { get; set; }
+        public VenueEmployee? CheckedInByEmployee { get; set; }
+
+        // Venue employee who performed check-out.
+        public int? CheckedOutByEmployeeId { get; set; }
+        public VenueEmployee? CheckedOutByEmployee { get; set; }
 
         public EntryMethod EntryMethod { get; set; } = EntryMethod.QrScan;
         public ExitMethod? ExitMethod { get; set; }

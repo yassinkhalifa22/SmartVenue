@@ -619,6 +619,8 @@ namespace SmartVenue.DataAccess.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("VisitId");
+
                     b.HasIndex("VenueId", "RecordedAt");
 
                     b.ToTable("OccupancyRecords");
@@ -689,10 +691,10 @@ namespace SmartVenue.DataAccess.Migrations
                     b.Property<DateTime?>("CheckOutAt")
                         .HasColumnType("datetime2");
 
-                    b.Property<int?>("CheckedInByUserId")
+                    b.Property<int?>("CheckedInByEmployeeId")
                         .HasColumnType("int");
 
-                    b.Property<int?>("CheckedOutByUserId")
+                    b.Property<int?>("CheckedOutByEmployeeId")
                         .HasColumnType("int");
 
                     b.Property<DateTime>("CreatedAt")
@@ -734,6 +736,10 @@ namespace SmartVenue.DataAccess.Migrations
                         .IsUnique()
                         .HasDatabaseName("UX_Visit_OneOpenPerBooking")
                         .HasFilter("[Status] = 0");
+
+                    b.HasIndex("CheckedInByEmployeeId");
+
+                    b.HasIndex("CheckedOutByEmployeeId");
 
                     b.HasIndex("QrTicketId");
 
@@ -1254,6 +1260,11 @@ namespace SmartVenue.DataAccess.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("SmartVenue.Business.Entities.Ticketing.Visit", null)
+                        .WithMany()
+                        .HasForeignKey("VisitId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Venue");
                 });
 
@@ -1276,6 +1287,16 @@ namespace SmartVenue.DataAccess.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("SmartVenue.Business.Entities.Identity.VenueEmployee", "CheckedInByEmployee")
+                        .WithMany()
+                        .HasForeignKey("CheckedInByEmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SmartVenue.Business.Entities.Identity.VenueEmployee", "CheckedOutByEmployee")
+                        .WithMany()
+                        .HasForeignKey("CheckedOutByEmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("SmartVenue.Business.Entities.Ticketing.QrTicket", "QrTicket")
                         .WithMany("Visits")
                         .HasForeignKey("QrTicketId")
@@ -1295,6 +1316,10 @@ namespace SmartVenue.DataAccess.Migrations
                         .IsRequired();
 
                     b.Navigation("Booking");
+
+                    b.Navigation("CheckedInByEmployee");
+
+                    b.Navigation("CheckedOutByEmployee");
 
                     b.Navigation("QrTicket");
 

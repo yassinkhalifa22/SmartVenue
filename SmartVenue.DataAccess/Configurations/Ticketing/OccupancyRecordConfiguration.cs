@@ -13,6 +13,10 @@ namespace SmartVenue.DataAccess.Configurations.Ticketing
         {
             b.HasOne(x => x.Venue).WithMany(v => v.OccupancyRecords).HasForeignKey(x => x.VenueId);
             b.HasIndex(x => new { x.VenueId, x.RecordedAt });
+            b.HasOne<Visit>()
+                 .WithMany()
+                 .HasForeignKey(x => x.VisitId)
+                 .OnDelete(DeleteBehavior.Restrict);
         }
     }
 }

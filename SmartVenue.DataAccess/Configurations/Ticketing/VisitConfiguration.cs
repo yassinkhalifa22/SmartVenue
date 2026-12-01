@@ -1,9 +1,7 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using SmartVenue.Business.Entities.Ticketing;
-using System;
-using System.Collections.Generic;
-using System.Text;
 
 namespace SmartVenue.DataAccess.Configurations.Ticketing
 {
@@ -11,17 +9,50 @@ namespace SmartVenue.DataAccess.Configurations.Ticketing
     {
         public void Configure(EntityTypeBuilder<Visit> b)
         {
-            b.HasOne(x => x.QrTicket).WithMany(t => t.Visits).HasForeignKey(x => x.QrTicketId);
-            b.HasOne(x => x.Booking).WithMany(x => x.Visits).HasForeignKey(x => x.BookingId);
-            b.HasOne(x => x.Venue).WithMany(v => v.Visits).HasForeignKey(x => x.VenueId);
-            b.HasOne(x => x.SessionOccurrence).WithMany(o => o.Visits).HasForeignKey(x => x.SessionOccurrenceId);
+            // QR Ticket relationship
+            b.HasOne(x => x.QrTicket)
+                .WithMany(t => t.Visits)
+                .HasForeignKey(x => x.QrTicketId)
+                .OnDelete(DeleteBehavior.Restrict);
 
-            // At most one open visit (VisitStatus.InProgress = 0) per booking.
+            // Booking relationship
+            b.HasOne(x => x.Booking)
+                .WithMany(x => x.Visits)
+                .HasForeignKey(x => x.BookingId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Venue relationship
+            b.HasOne(x => x.Venue)
+                .WithMany(v => v.Visits)
+                .HasForeignKey(x => x.VenueId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Session occurrence relationship
+            b.HasOne(x => x.SessionOccurrence)
+                .WithMany(o => o.Visits)
+                .HasForeignKey(x => x.SessionOccurrenceId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Employee who performed check-in
+            b.HasOne(x => x.CheckedInByEmployee)
+                .WithMany()
+                .HasForeignKey(x => x.CheckedInByEmployeeId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Employee who performed check-out
+            b.HasOne(x => x.CheckedOutByEmployee)
+                .WithMany()
+                .HasForeignKey(x => x.CheckedOutByEmployeeId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // At most one open visit per booking.
+            // VisitStatus.InProgress = 0.
             b.HasIndex(x => x.BookingId)
-             .IsUnique()
-             .HasDatabaseName("UX_Visit_OneOpenPerBooking")
-             .HasFilter("[Status] = 0");
+                .IsUnique()
+                .HasDatabaseName("UX_Visit_OneOpenPerBooking")
+                .HasFilter("[Status] = 0");
 
+            // Index for venue occupancy queries.
             b.HasIndex(x => new { x.VenueId, x.Status });
         }
     }

@@ -22,6 +22,9 @@ using SmartVenue.DataAccess.Context;
 using SmartVenue.DataAccess.Seed;
 using SmartVenue.Services;
 
+using SmartVenue.Business.Interfaces.Visits;
+using SmartVenue.Business.Services.Visits;
+
 namespace SmartVenue
 {
     public class Program
@@ -77,6 +80,9 @@ namespace SmartVenue
 
             // ---- QR Tickets ----
             builder.Services.AddScoped<IQrTicketService, QrTicketService>();
+
+            // ---- Visits ----
+            builder.Services.AddScoped<IVisitService, VisitService>();
 
             builder.Services.AddControllersWithViews();
 

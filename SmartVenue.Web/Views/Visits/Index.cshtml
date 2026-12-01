@@ -1,0 +1,173 @@
+﻿@model SmartVenue.Web.ViewModels.Visits.VisitDashboardViewModel
+
+@{
+    ViewData["Title"] = "Visit Management";
+}
+
+<div class="container mt-4">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2>Visit Management</h2>
+            <p class="text-muted mb-0">
+                Monitor visitors and manage venue entry and exit.
+            </p>
+        </div>
+
+        <a asp-controller="Visits"
+           asp-action="CheckIn"
+           asp-route-venueId="@Model.VenueId"
+           class="btn btn-primary">
+            <i class="bi bi-qr-code-scan"></i>
+            Scan QR / Check In
+        </a>
+    </div>
+
+    @if (TempData["SuccessMessage"] != null)
+    {
+        <div class="alert alert-success alert-dismissible fade show">
+            @TempData["SuccessMessage"]
+            <button type="button" class="btn-close"
+                    data-bs-dismiss="alert"></button>
+        </div>
+    }
+
+    @if (TempData["ErrorMessage"] != null)
+    {
+        <div class="alert alert-danger alert-dismissible fade show">
+            @TempData["ErrorMessage"]
+            <button type="button" class="btn-close"
+                    data-bs-dismiss="alert"></button>
+        </div>
+    }
+
+    <div class="row g-3 mb-4">
+
+        <div class="col-md-3">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-body">
+                    <p class="text-muted mb-2">Current Occupancy</p>
+                    <h2 class="fw-bold">@Model.CurrentOccupancy</h2>
+                    <span class="text-muted">People currently inside</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-3">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-body">
+                    <p class="text-muted mb-2">Total Capacity</p>
+                    <h2 class="fw-bold">@Model.TotalCapacity</h2>
+                    <span class="text-muted">Maximum venue capacity</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-3">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-body">
+                    <p class="text-muted mb-2">Available Capacity</p>
+                    <h2 class="fw-bold">@Model.AvailableCapacity</h2>
+                    <span class="text-muted">Available spaces</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-3">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-body">
+                    <p class="text-muted mb-2">Active Visits</p>
+                    <h2 class="fw-bold">@Model.ActiveVisitsCount</h2>
+                    <span class="text-muted">Groups currently inside</span>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="card shadow-sm border-0">
+
+        <div class="card-header bg-white py-3">
+            <h5 class="mb-0">Active Visits</h5>
+        </div>
+
+        <div class="card-body">
+
+            @if (!Model.ActiveVisits.Any())
+            {
+                <div class="text-center py-5">
+                    <h5>No active visits</h5>
+                    <p class="text-muted">
+                        There are currently no visitors inside this venue.
+                    </p>
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+
+                    <table class="table table-hover align-middle">
+
+                        <thead>
+                            <tr>
+                                <th>Visit ID</th>
+                                <th>Booking ID</th>
+                                <th>Party Size</th>
+                                <th>Check-in Time</th>
+                                <th>Status</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            @foreach (var visit in Model.ActiveVisits)
+                            {
+                                <tr>
+                                    <td>@visit.Id</td>
+                                    <td>@visit.BookingId</td>
+                                    <td>@visit.PartySize</td>
+                                    <td>
+                                        @visit.CheckInAt.ToLocalTime()
+                                        .ToString("dd/MM/yyyy hh:mm tt")
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-success">
+                                            In Progress
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <form asp-controller="Visits"
+                                              asp-action="CheckOut"
+                                              method="post">
+
+                                            @Html.AntiForgeryToken()
+
+                                            <input type="hidden"
+                                                   name="visitId"
+                                                   value="@visit.Id" />
+
+                                            <input type="hidden"
+                                                   name="venueId"
+                                                   value="@Model.VenueId" />
+
+                                            <button type="submit"
+                                                    class="btn btn-outline-danger btn-sm"
+                                                    onclick="return confirm('Confirm check-out for this visit?');">
+                                                Check Out
+                                            </button>
+
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+
+                    </table>
+
+                </div>
+            }
+
+        </div>
+    </div>
+
+</div>
