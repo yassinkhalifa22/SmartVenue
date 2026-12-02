@@ -1,9 +1,11 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using SmartVenue.Business.Interfaces;
 using SmartVenue.Business.Interfaces.Notifications;
 
-namespace SmartVenue.Web.Controllers
+namespace SmartVenue.Web.Controllers.Notifications
 {
+    [Authorize]
     public class NotificationController : Controller
     {
         private readonly INotificationService _notificationService;

@@ -1,85 +1,91 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.DependencyInjection;
+using SmartVenue.Business.Constants;
 using SmartVenue.Business.DTOs.Venue;
 using SmartVenue.Business.Interfaces;
 using SmartVenue.Business.Interfaces.Venues;
-using SmartVenue.Business.Services.Venues;
 using SmartVenue.Web.ViewModels.Venue;
 
 namespace SmartVenue.Web.Controllers.Venue
 {
+    [Authorize(Roles = AppRoles.VenueOwner)]
     public class VenueController : Controller
     {
         private readonly IVenueManagementService _venueManagementService;
         private readonly IVenueCatalogService _catalogService;
         private readonly IVenueSessionService _sessionService;
+        private readonly ICurrentUserService _currentUser;
 
         public VenueController(
-            IServiceProvider serviceProvider,
-            IVenueManagementService? venueManagementService = null,
-            IVenueCatalogService? catalogService = null,
-            IVenueSessionService? sessionService = null)
+            IVenueManagementService venueManagementService,
+            IVenueCatalogService catalogService,
+            IVenueSessionService sessionService,
+            ICurrentUserService currentUser)
         {
-            var dbContext = serviceProvider.GetRequiredService<IAppDbContext>();
-            var currentUser = serviceProvider.GetRequiredService<ICurrentUserService>();
+            _venueManagementService = venueManagementService;
+            _catalogService = catalogService;
+            _sessionService = sessionService;
+            _currentUser = currentUser;
+        }
 
-            _venueManagementService = venueManagementService 
-                ?? serviceProvider.GetService<IVenueManagementService>() 
-                ?? new VenueManagementService(dbContext, currentUser);
+        private async Task<(VenueDetailsDto? Venue, List<VenueDto> OwnerVenues, IActionResult? ErrorResult)> ResolveOwnerVenueAsync(int? venueId)
+        {
+            var ownerId = _currentUser.UserId;
+            if (ownerId is null)
+                return (null, new(), Unauthorized());
 
-            _catalogService = catalogService 
-                ?? serviceProvider.GetService<IVenueCatalogService>() 
-                ?? new VenueCatalogService(dbContext, currentUser);
+            var ownerVenues = await _venueManagementService.GetVenuesByOwnerAsync(ownerId.Value);
+            if (ownerVenues.Count == 0)
+                return (null, ownerVenues, null);
 
-            _sessionService = sessionService 
-                ?? serviceProvider.GetService<IVenueSessionService>() 
-                ?? new VenueSessionService(dbContext, currentUser);
+            var targetId = venueId ?? ownerVenues[0].Id;
+            var venue = await _venueManagementService.GetVenueByIdAsync(targetId);
+            if (venue == null)
+                return (null, ownerVenues, NotFound());
+
+            if (venue.OwnerId != ownerId.Value)
+                return (null, ownerVenues, Forbid());
+
+            return (venue, ownerVenues, null);
         }
 
         // GET: /Venue/ or /Venue/Index
         [HttpGet]
         public async Task<IActionResult> Index(int? venueId)
         {
-            var targetId = venueId ?? 1;
-            var venue = await _venueManagementService.GetVenueByIdAsync(targetId);
+            var (venue, ownerVenues, error) = await ResolveOwnerVenueAsync(venueId);
+            if (error != null) return error;
 
             if (venue == null)
             {
-                // Create a sample draft venue if none exists so dashboard always works gracefully
-                var created = await _venueManagementService.CreateVenueAsync(new CreateVenueDto
+                return View(new OwnerDashboardViewModel
                 {
-                    Name = "Olympic Aquatic Center",
-                    Description = "Olympic-size 50m pool, heated training pool, and modern recovery suites.",
-                    VenueType = Business.Enums.VenueType.SwimmingPool,
-                    Address = "14 El-Nasser St, New Cairo",
-                    City = "Cairo",
-                    TotalCapacity = 60,
-                    OwnerId = 1
+                    ActiveTab = "Dashboard",
+                    OwnerVenues = ownerVenues
                 });
-                targetId = created.Id;
-                venue = await _venueManagementService.GetVenueByIdAsync(targetId);
             }
 
-            var offerings = await _catalogService.GetVenueOfferingsAsync(targetId);
-            var sessions = await _sessionService.GetVenueSessionsAsync(targetId);
-            var today = DateOnly.FromDateTime(DateTime.UtcNow);
-            var occurrences = await _sessionService.GetSessionOccurrencesAsync(targetId, today);
+            var offerings = await _catalogService.GetVenueOfferingsAsync(venue.Id);
+            var sessions = await _sessionService.GetVenueSessionsAsync(venue.Id);
+            var occurrences = await _sessionService.GetUpcomingOccurrencesAsync(venue.Id, 7);
+            var stats = await _venueManagementService.GetVenueDashboardStatsAsync(venue.Id);
 
             var vm = new OwnerDashboardViewModel
             {
                 ActiveTab = "Dashboard",
                 Venue = venue,
+                OwnerVenues = ownerVenues,
                 Offerings = offerings,
                 Sessions = sessions,
                 UpcomingSessions = occurrences,
-                Capacity = venue?.TotalCapacity ?? 60,
-                InsideNow = 18,
-                VisitorsToday = 84,
-                BookingsToday = 32,
-                RevenueToday = 4850m
+                Capacity = venue.TotalCapacity,
+                InsideNow = stats.InsideNow,
+                VisitorsToday = stats.VisitorsToday,
+                BookingsToday = stats.BookingsToday,
+                RevenueToday = stats.RevenueToday
             };
 
             return View(vm);
@@ -89,15 +95,11 @@ namespace SmartVenue.Web.Controllers.Venue
         [HttpGet]
         public async Task<IActionResult> Profile(int? venueId)
         {
-            var targetId = venueId ?? 1;
-            var venue = await _venueManagementService.GetVenueByIdAsync(targetId);
+            var (venue, ownerVenues, error) = await ResolveOwnerVenueAsync(venueId);
+            if (error != null) return error;
+            if (venue == null) return RedirectToAction(nameof(Index));
 
-            if (venue == null)
-            {
-                return RedirectToAction(nameof(Index));
-            }
-
-            var policy = await _venueManagementService.GetVenuePolicyAsync(targetId);
+            var policy = await _venueManagementService.GetVenuePolicyAsync(venue.Id);
 
             var vm = new VenueProfileEditViewModel
             {
@@ -105,6 +107,7 @@ namespace SmartVenue.Web.Controllers.Venue
                 Name = venue.Name,
                 Description = venue.Description,
                 VenueType = venue.VenueType,
+                Status = venue.Status,
                 Address = venue.Address,
                 City = venue.City,
                 TotalCapacity = venue.TotalCapacity,
@@ -113,6 +116,7 @@ namespace SmartVenue.Web.Controllers.Venue
             };
 
             ViewBag.Venue = venue;
+            ViewBag.OwnerVenues = ownerVenues;
             return View(vm);
         }
 
@@ -121,10 +125,14 @@ namespace SmartVenue.Web.Controllers.Venue
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> UpdateProfile(VenueProfileEditViewModel model)
         {
+            var (venue, ownerVenues, error) = await ResolveOwnerVenueAsync(model.VenueId);
+            if (error != null) return error;
+            if (venue == null) return NotFound();
+
             if (!ModelState.IsValid)
             {
-                var venue = await _venueManagementService.GetVenueByIdAsync(model.VenueId);
                 ViewBag.Venue = venue;
+                ViewBag.OwnerVenues = ownerVenues;
                 return View("Profile", model);
             }
 
@@ -136,8 +144,8 @@ namespace SmartVenue.Web.Controllers.Venue
                 Address = model.Address,
                 City = model.City,
                 TotalCapacity = model.TotalCapacity,
-                Status = Business.Enums.VenueStatus.Published,
-                IsContracted = true
+                Status = venue.Status,
+                IsContracted = venue.IsContracted
             };
 
             await _venueManagementService.UpdateVenueAsync(model.VenueId, updateDto);
@@ -155,16 +163,36 @@ namespace SmartVenue.Web.Controllers.Venue
             return RedirectToAction(nameof(Profile), new { venueId = model.VenueId });
         }
 
+        // POST: /Venue/Publish
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Publish(int venueId)
+        {
+            var ownerId = _currentUser.UserId;
+            if (ownerId is null) return Unauthorized();
+
+            var published = await _venueManagementService.PublishVenueAsync(venueId, ownerId.Value);
+            if (!published)
+                return Forbid();
+
+            TempData["SuccessMessage"] = "Your venue is now Published and visible to all customers!";
+            return RedirectToAction(nameof(Profile), new { venueId });
+        }
+
         // POST: /Venue/Create
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(CreateVenueDto dto)
         {
+            var ownerId = _currentUser.UserId;
+            if (ownerId is null) return Unauthorized();
+
             if (!ModelState.IsValid)
             {
                 return BadRequest(ModelState);
             }
 
+            dto.OwnerId = ownerId.Value;
             var created = await _venueManagementService.CreateVenueAsync(dto);
             TempData["SuccessMessage"] = $"Venue '{created.Name}' created successfully!";
             return RedirectToAction(nameof(Index), new { venueId = created.Id });
@@ -175,6 +203,10 @@ namespace SmartVenue.Web.Controllers.Venue
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> AddImage(int venueId, VenueImageDto dto)
         {
+            var (venue, _, error) = await ResolveOwnerVenueAsync(venueId);
+            if (error != null) return error;
+            if (venue == null) return NotFound();
+
             if (!ModelState.IsValid)
             {
                 TempData["ErrorMessage"] = "Invalid image details.";
@@ -191,6 +223,10 @@ namespace SmartVenue.Web.Controllers.Venue
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> RemoveImage(int imageId, int venueId)
         {
+            var (venue, _, error) = await ResolveOwnerVenueAsync(venueId);
+            if (error != null) return error;
+            if (venue == null) return NotFound();
+
             await _venueManagementService.RemoveVenueImageAsync(imageId);
             TempData["SuccessMessage"] = "Image removed successfully!";
             return RedirectToAction(nameof(Profile), new { venueId });
@@ -200,12 +236,15 @@ namespace SmartVenue.Web.Controllers.Venue
         [HttpGet]
         public async Task<IActionResult> Services(int? venueId)
         {
-            var targetId = venueId ?? 1;
-            var venue = await _venueManagementService.GetVenueByIdAsync(targetId);
-            var offerings = await _catalogService.GetVenueOfferingsAsync(targetId);
+            var (venue, ownerVenues, error) = await ResolveOwnerVenueAsync(venueId);
+            if (error != null) return error;
+            if (venue == null) return RedirectToAction(nameof(Index));
+
+            var offerings = await _catalogService.GetVenueOfferingsAsync(venue.Id);
 
             ViewBag.Venue = venue;
-            ViewBag.VenueId = targetId;
+            ViewBag.VenueId = venue.Id;
+            ViewBag.OwnerVenues = ownerVenues;
 
             return View(offerings);
         }
@@ -214,16 +253,17 @@ namespace SmartVenue.Web.Controllers.Venue
         [HttpGet]
         public async Task<IActionResult> Sessions(int? venueId)
         {
-            var targetId = venueId ?? 1;
-            var venue = await _venueManagementService.GetVenueByIdAsync(targetId);
-            var sessions = await _sessionService.GetVenueSessionsAsync(targetId);
-            var offerings = await _catalogService.GetVenueOfferingsAsync(targetId);
+            var (venue, ownerVenues, error) = await ResolveOwnerVenueAsync(venueId);
+            if (error != null) return error;
+            if (venue == null) return RedirectToAction(nameof(Index));
 
-            var today = DateOnly.FromDateTime(DateTime.UtcNow);
-            var occurrences = await _sessionService.GetSessionOccurrencesAsync(targetId, today);
+            var sessions = await _sessionService.GetVenueSessionsAsync(venue.Id);
+            var offerings = await _catalogService.GetVenueOfferingsAsync(venue.Id);
+            var occurrences = await _sessionService.GetUpcomingOccurrencesAsync(venue.Id, 7);
 
             ViewBag.Venue = venue;
-            ViewBag.VenueId = targetId;
+            ViewBag.VenueId = venue.Id;
+            ViewBag.OwnerVenues = ownerVenues;
             ViewBag.Offerings = offerings;
             ViewBag.Occurrences = occurrences;
 

@@ -1,8 +1,8 @@
 
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 
+using SmartVenue.Business.Constants;
 using SmartVenue.Business.Entities.Identity;
 using SmartVenue.Business.Interfaces;
 using SmartVenue.Business.Interfaces.Venues;
@@ -10,22 +10,21 @@ using SmartVenue.Business.Interfaces.Identity;
 using SmartVenue.Business.Interfaces.Notifications;
 using SmartVenue.Business.Interfaces.Booking;
 using SmartVenue.Business.Interfaces.QrTickets;
+using SmartVenue.Business.Interfaces.Visits;
 
-using SmartVenue.Business.Services;
 using SmartVenue.Business.Services.Identity;
 using SmartVenue.Business.Services.Venues;
 using SmartVenue.Business.Services.Ticketing;
 using SmartVenue.Business.Services.Notifications;
 using SmartVenue.Business.Services.Booking;
+using SmartVenue.Business.Services.Visits;
 
 using SmartVenue.DataAccess.Context;
 using SmartVenue.DataAccess.Seed;
-using SmartVenue.Services;
+using SmartVenue.Web.Extensions;
+using SmartVenue.Web.Services;
 
-using SmartVenue.Business.Interfaces.Visits;
-using SmartVenue.Business.Services.Visits;
-
-namespace SmartVenue
+namespace SmartVenue.Web
 {
     public class Program
     {
@@ -70,7 +69,7 @@ namespace SmartVenue
             builder.Services.AddScoped<IIdentityService, IdentityService>();
 
             builder.Services.AddScoped<IVenueOnboardingService, VenueOnboardingService>();
-            builder.Services.AddScoped<IVenueManagementService, VenueManagementService>();
+            builder.Services.AddVenueServices();
             builder.Services.AddScoped<IPlatformDashboardService, PlatformDashboardService>();
 
             builder.Services.AddScoped<INotificationService, NotificationService>();
@@ -83,6 +82,15 @@ namespace SmartVenue
 
             // ---- Visits ----
             builder.Services.AddScoped<IVisitService, VisitService>();
+
+            builder.Services.AddAuthorization(options =>
+            {
+                options.AddPolicy(Policies.Admin, p => p.RequireRole(AppRoles.PlatformAdmin));
+                options.AddPolicy(Policies.VenueOwner, p => p.RequireRole(AppRoles.VenueOwner));
+                options.AddPolicy(Policies.VenueEmployee, p => p.RequireRole(AppRoles.VenueEmployee));
+                options.AddPolicy(Policies.VenueStaff, p => p.RequireRole(AppRoles.VenueOwner, AppRoles.VenueEmployee));
+                options.AddPolicy(Policies.Customer, p => p.RequireRole(AppRoles.Customer));
+            });
 
             builder.Services.AddControllersWithViews();
 

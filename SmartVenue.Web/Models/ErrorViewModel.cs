@@ -1,4 +1,4 @@
-namespace SmartVenue.Models
+namespace SmartVenue.Web.Models
 {
     public class ErrorViewModel
     {

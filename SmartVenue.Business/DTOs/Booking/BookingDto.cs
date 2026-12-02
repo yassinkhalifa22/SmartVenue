@@ -17,6 +17,10 @@
         public string Status { get; set; } = string.Empty;
         public DateTime BookingDate { get; set; }
 
+        public int? QrTicketId { get; set; }
+        public string? QrTicketStatus { get; set; }
+        public string? QrToken { get; set; }
+
         public List<BookingItemDto> Items { get; set; } = new();
     }
 

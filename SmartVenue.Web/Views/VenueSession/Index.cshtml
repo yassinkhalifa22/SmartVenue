@@ -2,8 +2,8 @@
 @{
     Layout = "_VenueLayout";
     ViewData["Title"] = "Sessions & Schedule";
-    var venueId = ViewBag.VenueId as int? ?? 1;
     var venue = ViewBag.Venue as SmartVenue.Business.DTOs.Venue.VenueDetailsDto;
+    var venueId = ViewBag.VenueId as int? ?? venue?.Id ?? 0;
     var offerings = ViewBag.Offerings as List<SmartVenue.Business.DTOs.Venue.VenueOfferingDto> ?? new();
     var occurrences = ViewBag.Occurrences as List<SmartVenue.Business.DTOs.Venue.SessionOccurrenceDto> ?? new();
 }
@@ -208,7 +208,7 @@
                 <select name="VenueOfferingId" required class="w-full px-3.5 py-2.5 border border-[#E2E8F0] rounded-[12px] text-sm outline-none focus:border-[#3341C4]">
                     @if (offerings.Count == 0)
                     {
-                        <option value="1">Standard Access Pass (Default)</option>
+                        <option value="" disabled selected>-- Please add a Service first --</option>
                     }
                     else
                     {

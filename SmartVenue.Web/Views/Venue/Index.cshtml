@@ -1,178 +1,188 @@
+@using SmartVenue.Business.Enums
 @model SmartVenue.Web.ViewModels.Venue.OwnerDashboardViewModel
 @{
-    Layout = "_VenueLayout";
     ViewData["Title"] = "Owner Dashboard - " + (Model.Venue?.Name ?? "My Venue");
     var v = Model.Venue;
 }
 
-<div class="min-h-screen flex bg-[#F6F7FB]">
-    <!-- Owner Dashboard Sidebar -->
-    <aside class="w-64 bg-white border-e border-[#E2E8F0] hidden lg:flex flex-col justify-between shrink-0">
-        <div>
-            <div class="h-16 px-6 flex items-center gap-2.5 border-b border-[#E2E8F0]">
-                <div class="w-7 h-7 rounded-[8px] bg-[#3341C4] flex items-center justify-center text-white font-bold text-sm">S</div>
-                <span class="font-bold text-lg text-[#0F172A]">Owner Portal</span>
+@if (v == null)
+{
+    <section class="max-w-2xl mx-auto px-4 py-16 text-center fade-in">
+        <div class="bg-white rounded-[12px] border border-[#E2E8F0] p-10 space-y-4">
+            <div class="w-14 h-14 rounded-full bg-[#E8EAFB] text-[#3341C4] flex items-center justify-center mx-auto">
+                <i data-lucide="building-2" class="w-7 h-7"></i>
             </div>
-            <nav class="p-3 space-y-1">
-                <a asp-controller="Venue" asp-action="Index" asp-route-venueId="@(v?.Id ?? 1)"
-                   class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-[12px] text-sm font-semibold transition text-start bg-[#E8EAFB] text-[#3341C4]">
-                    <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0"></i>
-                    <span>Dashboard</span>
-                </a>
-                <a asp-controller="Venue" asp-action="Profile" asp-route-venueId="@(v?.Id ?? 1)"
-                   class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-[12px] text-sm font-medium transition text-start text-[#475569] hover:bg-[#F6F7FB] hover:text-[#0F172A]">
-                    <i data-lucide="building-2" class="w-4 h-4 shrink-0"></i>
-                    <span>Venue Profile</span>
-                </a>
-                <a asp-controller="VenueOffering" asp-action="Index" asp-route-venueId="@(v?.Id ?? 1)"
-                   class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-[12px] text-sm font-medium transition text-start text-[#475569] hover:bg-[#F6F7FB] hover:text-[#0F172A]">
-                    <i data-lucide="tag" class="w-4 h-4 shrink-0"></i>
-                    <span>Services & Pricing</span>
-                </a>
-                <a asp-controller="VenueSession" asp-action="Index" asp-route-venueId="@(v?.Id ?? 1)"
-                   class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-[12px] text-sm font-medium transition text-start text-[#475569] hover:bg-[#F6F7FB] hover:text-[#0F172A]">
-                    <i data-lucide="calendar-clock" class="w-4 h-4 shrink-0"></i>
-                    <span>Sessions & Schedule</span>
-                </a>
-            </nav>
-        </div>
-        <div class="p-4 border-t border-[#E2E8F0]">
-            <a asp-controller="VenueDiscovery" asp-action="Details" asp-route-id="@(v?.Id ?? 1)" target="_blank"
-               class="w-full py-2.5 px-3 bg-[#F6F7FB] hover:bg-[#E8EAFB] text-[#3341C4] rounded-[12px] text-xs font-semibold flex items-center justify-center gap-2 transition border border-[#E2E8F0]">
-                <i data-lucide="external-link" class="w-4 h-4"></i>
-                <span>View Public Page</span>
+            <h1 class="text-2xl font-bold text-[#0F172A]">No Venues Found Under Your Account</h1>
+            <p class="text-sm text-[#475569]">Submit a venue join request and once approved by an administrator, your venue dashboard will appear here.</p>
+            <a asp-controller="VenueJoinRequest" asp-action="Create" class="inline-block px-6 py-3 bg-[#3341C4] hover:bg-[#232F9A] text-white text-sm font-semibold rounded-[12px] transition">
+                Submit Venue Join Request
             </a>
         </div>
-    </aside>
-
-    <!-- Main Dashboard Area -->
-    <main class="flex-1 p-6 sm:p-8 max-w-6xl mx-auto fade-in">
-        <!-- Top Title Bar -->
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+    </section>
+}
+else
+{
+    <div class="min-h-screen flex bg-[#F6F7FB]">
+        <!-- Owner Dashboard Sidebar -->
+        <aside class="w-64 bg-white border-e border-[#E2E8F0] hidden lg:flex flex-col justify-between shrink-0">
             <div>
-                <h1 class="text-[28px] font-bold text-[#0F172A] leading-tight">Welcome Back</h1>
-                <p class="text-sm text-[#475569] mt-0.5">Live status and management for <span class="font-semibold text-[#0F172A]">@(v?.Name ?? "Olympic Aquatic Center")</span></p>
+                <div class="h-16 px-6 flex items-center gap-2.5 border-b border-[#E2E8F0]">
+                    <div class="w-7 h-7 rounded-[8px] bg-[#3341C4] flex items-center justify-center text-white font-bold text-sm">S</div>
+                    <span class="font-bold text-lg text-[#0F172A]">Owner Portal</span>
+                </div>
+                <nav class="p-3 space-y-1">
+                    <a asp-controller="Venue" asp-action="Index" asp-route-venueId="@v.Id"
+                       class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-[12px] text-sm font-semibold transition text-start bg-[#E8EAFB] text-[#3341C4]">
+                        <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0"></i>
+                        <span>Dashboard</span>
+                    </a>
+                    <a asp-controller="Venue" asp-action="Profile" asp-route-venueId="@v.Id"
+                       class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-[12px] text-sm font-medium transition text-start text-[#475569] hover:bg-[#F6F7FB] hover:text-[#0F172A]">
+                        <i data-lucide="building-2" class="w-4 h-4 shrink-0"></i>
+                        <span>Venue Profile</span>
+                    </a>
+                    <a asp-controller="Venue" asp-action="Services" asp-route-venueId="@v.Id"
+                       class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-[12px] text-sm font-medium transition text-start text-[#475569] hover:bg-[#F6F7FB] hover:text-[#0F172A]">
+                        <i data-lucide="tag" class="w-4 h-4 shrink-0"></i>
+                        <span>Services & Pricing</span>
+                    </a>
+                    <a asp-controller="Venue" asp-action="Sessions" asp-route-venueId="@v.Id"
+                       class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-[12px] text-sm font-medium transition text-start text-[#475569] hover:bg-[#F6F7FB] hover:text-[#0F172A]">
+                        <i data-lucide="calendar-clock" class="w-4 h-4 shrink-0"></i>
+                        <span>Sessions & Schedule</span>
+                    </a>
+                </nav>
             </div>
-            <div class="flex items-center gap-3">
-                <a asp-controller="VenueSession" asp-action="Index" asp-route-venueId="@(v?.Id ?? 1)" class="px-5 py-2.5 bg-[#3341C4] hover:bg-[#232F9A] text-white font-semibold text-sm rounded-[12px] transition inline-flex items-center gap-2">
-                    <i data-lucide="plus" class="w-4 h-4"></i>
-                    <span>New Session</span>
-                </a>
+            <div class="p-4 border-t border-[#E2E8F0] space-y-2">
+                @if (v.Status == VenueStatus.Published)
+                {
+                    <a asp-controller="VenueDiscovery" asp-action="Details" asp-route-id="@v.Id" target="_blank"
+                       class="w-full py-2.5 px-3 bg-[#F6F7FB] hover:bg-[#E8EAFB] text-[#3341C4] rounded-[12px] text-xs font-semibold flex items-center justify-center gap-2 transition border border-[#E2E8F0]">
+                        <i data-lucide="external-link" class="w-4 h-4"></i>
+                        <span>View Public Page</span>
+                    </a>
+                }
             </div>
-        </div>
+        </aside>
 
-        <!-- 4 KPI Cards -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-            <div class="bg-white p-5 rounded-[12px] border border-[#E2E8F0]">
-                <span class="text-[13px] font-medium text-[#475569]">Today's Visitors</span>
-                <div class="text-[28px] font-bold text-[#0F172A] mt-1">@Model.VisitorsToday</div>
-                <span class="text-[13px] text-[#0F766E] font-medium">+12% vs yesterday</span>
-            </div>
-            <div class="bg-white p-5 rounded-[12px] border border-[#E2E8F0]">
-                <span class="text-[13px] font-medium text-[#475569]">Current Occupancy</span>
-                <div class="text-[28px] font-bold text-[#0F172A] mt-1">@Model.InsideNow / @Model.Capacity</div>
-                <span class="text-[13px] text-[#3341C4] font-semibold">@Model.OccupancyPercentage% of capacity</span>
-            </div>
-            <div class="bg-white p-5 rounded-[12px] border border-[#E2E8F0]">
-                <span class="text-[13px] font-medium text-[#475569]">Today's Bookings</span>
-                <div class="text-[28px] font-bold text-[#0F172A] mt-1">@Model.BookingsToday</div>
-                <span class="text-[13px] text-[#475569]">Confirmed slots</span>
-            </div>
-            <div class="bg-white p-5 rounded-[12px] border border-[#E2E8F0]">
-                <span class="text-[13px] font-medium text-[#475569]">Revenue Today</span>
-                <div class="text-[28px] font-bold text-[#0F172A] mt-1">@Model.RevenueToday.ToString("N0") <span class="text-sm font-semibold text-[#475569]">EGP</span></div>
-                <span class="text-[13px] text-[#0F766E] font-medium">Settled online</span>
-            </div>
-        </div>
+        <!-- Main Dashboard Area -->
+        <main class="flex-1 p-6 sm:p-8 max-w-6xl mx-auto fade-in">
+            @if (v.Status == VenueStatus.Draft)
+            {
+                <div class="mb-6 p-4 rounded-[12px] bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <strong class="text-sm text-amber-900">Your venue is currently a Draft</strong>
+                        <p class="text-xs text-amber-800">Configure your profile, services, and sessions, then publish your venue so customers can discover and book it.</p>
+                    </div>
+                    <form asp-controller="Venue" asp-action="Publish" method="post" class="shrink-0">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="venueId" value="@v.Id" />
+                        <button type="submit" class="px-5 py-2.5 bg-[#0F766E] hover:opacity-90 text-white text-xs font-semibold rounded-[12px] transition flex items-center gap-1.5">
+                            <i data-lucide="globe" class="w-4 h-4"></i>
+                            <span>Publish Venue</span>
+                        </button>
+                    </form>
+                </div>
+            }
 
-        <!-- Hourly Occupancy Graph -->
-        <div class="bg-white p-6 rounded-[12px] border border-[#E2E8F0] mb-6">
-            <div class="flex items-center justify-between mb-6">
+            <!-- Top Title Bar -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
                 <div>
-                    <h3 class="text-[20px] font-semibold text-[#0F172A]">Occupancy by Hour</h3>
-                    <p class="text-[13px] text-[#475569]">Headcount trend throughout the day</p>
+                    <div class="flex items-center gap-2.5">
+                        <h1 class="text-[28px] font-bold text-[#0F172A] leading-tight">Welcome Back</h1>
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold @(v.Status == VenueStatus.Published ? "bg-[#D5F5EF] text-[#0F766E]" : "bg-amber-100 text-amber-800")">
+                            @v.Status
+                        </span>
+                    </div>
+                    <p class="text-sm text-[#475569] mt-0.5">Live status and management for <span class="font-semibold text-[#0F172A]">@v.Name</span></p>
                 </div>
-                <span class="px-3 py-1 rounded-full bg-[#D5F5EF] text-[#0F766E] text-xs font-semibold">Live Sync</span>
-            </div>
-            <div class="h-48 flex items-end justify-between gap-3 sm:gap-6 pt-4 px-2 border-b border-[#E2E8F0]">
-                <div class="flex-1 flex flex-col items-center gap-2 group">
-                    <span class="text-[11px] font-semibold text-[#475569]">20%</span>
-                    <div class="w-full max-w-[44px] rounded-t-[8px] bg-[#3341C4]/75 hover:bg-[#3341C4] transition-all" style="height: 28px"></div>
-                </div>
-                <div class="flex-1 flex flex-col items-center gap-2 group">
-                    <span class="text-[11px] font-semibold text-[#475569]">35%</span>
-                    <div class="w-full max-w-[44px] rounded-t-[8px] bg-[#3341C4]/75 hover:bg-[#3341C4] transition-all" style="height: 49px"></div>
-                </div>
-                <div class="flex-1 flex flex-col items-center gap-2 group">
-                    <span class="text-[11px] font-semibold text-[#475569]">50%</span>
-                    <div class="w-full max-w-[44px] rounded-t-[8px] bg-[#3341C4]/75 hover:bg-[#3341C4] transition-all" style="height: 70px"></div>
-                </div>
-                <div class="flex-1 flex flex-col items-center gap-2 group">
-                    <span class="text-[11px] font-semibold text-[#475569]">75%</span>
-                    <div class="w-full max-w-[44px] rounded-t-[8px] bg-[#3341C4]/75 hover:bg-[#3341C4] transition-all" style="height: 105px"></div>
-                </div>
-                <div class="flex-1 flex flex-col items-center gap-2 group">
-                    <span class="text-[11px] font-semibold text-[#475569]">88%</span>
-                    <div class="w-full max-w-[44px] rounded-t-[8px] bg-[#3341C4] transition-all" style="height: 123px"></div>
-                </div>
-                <div class="flex-1 flex flex-col items-center gap-2 group">
-                    <span class="text-[11px] font-semibold text-[#475569]">60%</span>
-                    <div class="w-full max-w-[44px] rounded-t-[8px] bg-[#3341C4]/75 hover:bg-[#3341C4] transition-all" style="height: 84px"></div>
+                <div class="flex items-center gap-3 flex-wrap">
+                    @if (Model.OwnerVenues.Count > 1)
+                    {
+                        <form method="get" asp-controller="Venue" asp-action="Index">
+                            <select name="venueId" onchange="this.form.submit()" class="px-3.5 py-2 bg-white border border-[#E2E8F0] rounded-[12px] text-sm font-medium outline-none focus:border-[#3341C4]">
+                                @foreach (var ov in Model.OwnerVenues)
+                                {
+                                    <option value="@ov.Id" selected="@(ov.Id == v.Id)">@ov.Name (@ov.Status)</option>
+                                }
+                            </select>
+                        </form>
+                    }
+                    <a asp-controller="Venue" asp-action="Sessions" asp-route-venueId="@v.Id" class="px-5 py-2.5 bg-[#3341C4] hover:bg-[#232F9A] text-white font-semibold text-sm rounded-[12px] transition inline-flex items-center gap-2">
+                        <i data-lucide="plus" class="w-4 h-4"></i>
+                        <span>New Session</span>
+                    </a>
                 </div>
             </div>
-            <div class="flex items-center justify-between gap-3 sm:gap-6 px-2 pt-2.5">
-                <div class="flex-1 text-center text-[13px] font-medium text-[#475569]">10:00</div>
-                <div class="flex-1 text-center text-[13px] font-medium text-[#475569]">12:00</div>
-                <div class="flex-1 text-center text-[13px] font-medium text-[#475569]">14:00</div>
-                <div class="flex-1 text-center text-[13px] font-medium text-[#475569]">16:00</div>
-                <div class="flex-1 text-center text-[13px] font-medium text-[#475569]">18:00</div>
-                <div class="flex-1 text-center text-[13px] font-medium text-[#475569]">20:00</div>
-            </div>
-        </div>
 
-        <!-- Upcoming Sessions Table -->
-        <div class="bg-white rounded-[12px] border border-[#E2E8F0] overflow-hidden">
-            <div class="px-6 py-4 border-b border-[#E2E8F0] flex items-center justify-between">
-                <div>
-                    <h3 class="text-[20px] font-semibold text-[#0F172A]">Upcoming Sessions</h3>
-                    <span class="text-[13px] text-[#475569]">Today's schedule and slot utilization</span>
+            <!-- 4 KPI Cards (Real DB Stats) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                <div class="bg-white p-5 rounded-[12px] border border-[#E2E8F0]">
+                    <span class="text-[13px] font-medium text-[#475569]">Today's Visitors</span>
+                    <div class="text-[28px] font-bold text-[#0F172A] mt-1">@Model.VisitorsToday</div>
+                    <span class="text-[13px] text-[#0F766E] font-medium">Checked-in today</span>
                 </div>
-                <a asp-controller="VenueSession" asp-action="Index" asp-route-venueId="@(v?.Id ?? 1)" class="text-sm font-semibold text-[#3341C4] hover:text-[#232F9A]">Manage All Sessions →</a>
+                <div class="bg-white p-5 rounded-[12px] border border-[#E2E8F0]">
+                    <span class="text-[13px] font-medium text-[#475569]">Current Occupancy</span>
+                    <div class="text-[28px] font-bold text-[#0F172A] mt-1">@Model.InsideNow / @Model.Capacity</div>
+                    <span class="text-[13px] text-[#3341C4] font-semibold">@Model.OccupancyPercentage% of capacity</span>
+                </div>
+                <div class="bg-white p-5 rounded-[12px] border border-[#E2E8F0]">
+                    <span class="text-[13px] font-medium text-[#475569]">Today's Bookings</span>
+                    <div class="text-[28px] font-bold text-[#0F172A] mt-1">@Model.BookingsToday</div>
+                    <span class="text-[13px] text-[#475569]">Confirmed today</span>
+                </div>
+                <div class="bg-white p-5 rounded-[12px] border border-[#E2E8F0]">
+                    <span class="text-[13px] font-medium text-[#475569]">Revenue Today</span>
+                    <div class="text-[28px] font-bold text-[#0F172A] mt-1">@Model.RevenueToday.ToString("N0") <span class="text-sm font-semibold text-[#475569]">EGP</span></div>
+                    <span class="text-[13px] text-[#0F766E] font-medium">Confirmed bookings</span>
+                </div>
             </div>
-            <div class="overflow-x-auto">
-                <table class="w-full text-start border-collapse">
-                    <thead>
-                        <tr class="bg-[#F6F7FB] border-b border-[#E2E8F0] text-[13px] font-semibold text-[#475569]">
-                            <th class="py-3.5 px-6 text-start">Session</th>
-                            <th class="py-3.5 px-6 text-start">Time</th>
-                            <th class="py-3.5 px-6 text-start">Booked / Capacity</th>
-                            <th class="py-3.5 px-6 text-start">Status</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-[#E2E8F0] text-sm">
-                        @if (Model.Sessions.Count == 0)
-                        {
-                            <tr>
-                                <td colspan="4" class="py-6 px-6 text-center text-[#475569]">No sessions registered yet. Click "New Session" above to configure your schedule.</td>
+
+            <!-- Upcoming Sessions Table -->
+            <div class="bg-white rounded-[12px] border border-[#E2E8F0] overflow-hidden">
+                <div class="px-6 py-4 border-b border-[#E2E8F0] flex items-center justify-between">
+                    <div>
+                        <h3 class="text-[20px] font-semibold text-[#0F172A]">Upcoming Session Slots</h3>
+                        <span class="text-[13px] text-[#475569]">Next 7 days schedule and capacity utilization</span>
+                    </div>
+                    <a asp-controller="Venue" asp-action="Sessions" asp-route-venueId="@v.Id" class="text-sm font-semibold text-[#3341C4] hover:text-[#232F9A]">Manage All Sessions →</a>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-start border-collapse">
+                        <thead>
+                            <tr class="bg-[#F6F7FB] border-b border-[#E2E8F0] text-[13px] font-semibold text-[#475569]">
+                                <th class="py-3.5 px-6 text-start">Session</th>
+                                <th class="py-3.5 px-6 text-start">Date & Time</th>
+                                <th class="py-3.5 px-6 text-start">Booked / Capacity</th>
+                                <th class="py-3.5 px-6 text-start">Status</th>
                             </tr>
-                        }
-                        else
-                        {
-                            @foreach (var s in Model.Sessions)
+                        </thead>
+                        <tbody class="divide-y divide-[#E2E8F0] text-sm">
+                            @if (Model.UpcomingSessions.Count == 0)
                             {
-                                <tr class="hover:bg-[#F6F7FB]/60 transition">
-                                    <td class="py-4 px-6 font-semibold text-[#0F172A]">@s.Name</td>
-                                    <td class="py-4 px-6 text-[#475569] font-medium">@s.StartTime.ToString("HH:mm") - @s.EndTime.ToString("HH:mm")</td>
-                                    <td class="py-4 px-6 font-semibold text-[#0F172A]">0 / @s.DefaultCapacity</td>
-                                    <td class="py-4 px-6">
-                                        <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#D5F5EF] text-[#0F766E]">Active</span>
-                                    </td>
+                                <tr>
+                                    <td colspan="4" class="py-6 px-6 text-center text-[#475569]">No upcoming occurrences scheduled yet. Click "New Session" above to add sessions.</td>
                                 </tr>
                             }
-                        }
-                    </tbody>
-                </table>
+                            else
+                            {
+                                @foreach (var occ in Model.UpcomingSessions.Take(10))
+                                {
+                                    <tr class="hover:bg-[#F6F7FB]/60 transition">
+                                        <td class="py-4 px-6 font-semibold text-[#0F172A]">@occ.SessionName</td>
+                                        <td class="py-4 px-6 text-[#475569] font-medium">@occ.StartAt.ToString("dd MMM, HH:mm") – @occ.EndAt.ToString("HH:mm")</td>
+                                        <td class="py-4 px-6 font-semibold text-[#0F172A]">@occ.ReservedCount / @occ.Capacity</td>
+                                        <td class="py-4 px-6">
+                                            <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#D5F5EF] text-[#0F766E]">@occ.Status</span>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
             </div>
-        </div>
-    </main>
-</div>
+        </main>
+    </div>
+}

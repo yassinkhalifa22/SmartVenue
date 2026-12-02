@@ -6,7 +6,7 @@ using SmartVenue.Business.DTOs.Ticketing;
 using SmartVenue.Business.Interfaces.Visits;
 using SmartVenue.Web.ViewModels.Visits;
 
-namespace SmartVenue.Web.Controllers
+namespace SmartVenue.Web.Controllers.Visits
 {
     [Authorize]
     public class VisitsController : Controller

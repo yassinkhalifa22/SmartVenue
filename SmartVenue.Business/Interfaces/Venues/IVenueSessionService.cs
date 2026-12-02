@@ -14,6 +14,8 @@ namespace SmartVenue.Business.Interfaces.Venues
 
         Task<List<SessionOccurrenceDto>> CreateSessionOccurrenceAsync(int sessionId, DateOnly startDate, DateOnly endDate);
         Task<List<SessionOccurrenceDto>> GetSessionOccurrencesAsync(int venueId, DateOnly date);
+        Task<List<SessionOccurrenceDto>> GetUpcomingOccurrencesAsync(int venueId, int daysAhead = 7);
+        Task<SessionOccurrenceDto?> GetSessionOccurrenceByIdAsync(int occurrenceId);
 
         Task<SessionTicketTypeDto> AddSessionTicketTypeAsync(CreateSessionTicketTypeDto dto);
         Task<SessionTicketTypeDto?> UpdateSessionTicketTypeAsync(int ticketTypeId, UpdateSessionTicketTypeDto dto);

@@ -16,6 +16,8 @@ namespace SmartVenue.Web.ViewModels.Venue
 
         public VenueType VenueType { get; set; }
 
+        public VenueStatus Status { get; set; }
+
         [Required(ErrorMessage = "Address is required")]
         [MaxLength(250)]
         public string Address { get; set; } = string.Empty;

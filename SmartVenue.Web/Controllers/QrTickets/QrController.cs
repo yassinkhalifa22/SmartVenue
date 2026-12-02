@@ -5,7 +5,7 @@ using SmartVenue.Business.DTOs.Ticketing;
 using QRCoder;
 using SmartVenue.Business.Interfaces.QrTickets;
 
-namespace SmartVenue.Controllers
+namespace SmartVenue.Web.Controllers.QrTickets
 {
     [Authorize]
     public class QrController : Controller

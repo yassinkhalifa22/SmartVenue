@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using SmartVenue.Business.Entities.BookingEntities;
 using SmartVenue.Business.Entities.Identity;
@@ -14,6 +15,7 @@ namespace SmartVenue.Business.Interfaces
     public interface IAppDbContext
     {
         DatabaseFacade Database { get; }
+        ChangeTracker ChangeTracker { get; }
 
         DbSet<ApplicationUser> ApplicationUsers { get; }
         DbSet<VenueJoinRequest> VenueJoinRequests { get; }

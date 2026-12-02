@@ -1,31 +1,39 @@
 ﻿@model SmartVenue.Business.DTOs.Ticketing.QrTicketDto
-
 @{
     ViewData["Title"] = "My QR Ticket";
 }
 
-<div class="container mt-4">
-    <div class="card p-4 text-center">
-        <h2>My QR Ticket</h2>
+<section class="max-w-lg mx-auto px-4 sm:px-6 lg:px-8 py-10 fade-in">
+    <a asp-controller="Booking" asp-action="Details" asp-route-id="@Model.BookingId" class="inline-flex items-center gap-1.5 text-sm font-semibold text-[#475569] hover:text-[#0F172A] mb-6">
+        <i data-lucide="arrow-left" class="w-4 h-4"></i>
+        <span>Back to Booking</span>
+    </a>
 
-        <p><strong>Ticket ID:</strong> @Model.Id</p>
-        <p><strong>Booking ID:</strong> @Model.BookingId</p>
-        <p><strong>Status:</strong> @Model.Status</p>
-        <p><strong>Issued At:</strong> @Model.IssuedAt</p>
-        <p><strong>Expires At:</strong> @(Model.ExpiresAt?.ToString() ?? "No expiration")</p>
-
-        <hr />
-
-        <h4>Scan Your QR Code</h4>
-
-        <div class="my-3">
-            <img src="data:image/png;base64,@ViewBag.QrCodeImage"
-                 alt="QR Ticket"
-                 style="width:250px; height:250px;" />
+    <div class="bg-white rounded-[12px] border border-[#E2E8F0] p-6 sm:p-8 text-center space-y-5">
+        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#D5F5EF] text-[#0F766E] text-xs font-semibold">
+            @Model.Status
         </div>
+        <h1 class="text-2xl font-bold text-[#0F172A]">My QR Ticket</h1>
+        <p class="text-xs text-[#475569]">Ticket #@Model.Id · Booking #@Model.BookingId</p>
 
-        <p class="text-muted">
-            Keep this QR Code safe. You will need it when entering the venue.
-        </p>
+        @if (ViewBag.QrCodeImage != null)
+        {
+            <div class="p-4 bg-[#F6F7FB] rounded-[12px] border border-[#E2E8F0] inline-block">
+                <img src="data:image/png;base64,@ViewBag.QrCodeImage" alt="QR Ticket" class="w-56 h-56 mx-auto" />
+            </div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(Model.Token))
+        {
+            <div class="p-3 rounded-[12px] bg-[#F6F7FB] border border-[#E2E8F0] text-left">
+                <span class="text-[11px] font-bold uppercase text-[#475569] block mb-1">QR Token</span>
+                <code class="text-xs text-[#3341C4] break-all select-all">@Model.Token</code>
+            </div>
+        }
+
+        <div class="grid grid-cols-2 gap-3 text-xs text-[#475569] pt-2 border-t border-[#E2E8F0]">
+            <div>Issued: <strong class="text-[#0F172A]">@Model.IssuedAt.ToLocalTime().ToString("g")</strong></div>
+            <div>Expires: <strong class="text-[#0F172A]">@(Model.ExpiresAt?.ToLocalTime().ToString("g") ?? "Never")</strong></div>
+        </div>
     </div>
-</div>
+</section>

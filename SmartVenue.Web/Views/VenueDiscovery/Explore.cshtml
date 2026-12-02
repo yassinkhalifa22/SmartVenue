@@ -1,6 +1,5 @@
 @model SmartVenue.Web.ViewModels.Venue.VenueExploreViewModel
 @{
-    Layout = "_VenueLayout";
     ViewData["Title"] = "Explore Venues";
 }
 
@@ -13,9 +12,10 @@
 
         <form method="get" asp-controller="VenueDiscovery" asp-action="Explore" class="flex flex-wrap items-center gap-3">
             <div class="relative">
-                <input type="text" name="what" value="@Model.SearchWhat" placeholder="Search by name or area..." class="px-3.5 py-2 pl-9 bg-white border border-[#E2E8F0] rounded-[12px] text-sm outline-none focus:border-[#3341C4] w-64">
-                <i data-lucide="search" class="w-4 h-4 text-[#475569] absolute left-3 top-3"></i>
+                <input type="text" name="what" value="@Model.SearchWhat" placeholder="Search by name or area..." class="px-3.5 py-2 pl-9 bg-white border border-[#E2E8F0] rounded-[12px] text-sm outline-none focus:border-[#3341C4] w-56">
+                <i data-lucide="search" class="w-4 h-4 text-[#475569] absolute left-3 top-2.5"></i>
             </div>
+            <input type="text" name="where" value="@Model.SearchWhere" placeholder="City..." class="px-3.5 py-2 bg-white border border-[#E2E8F0] rounded-[12px] text-sm outline-none focus:border-[#3341C4] w-36">
             <select name="category" onchange="this.form.submit()" class="px-3.5 py-2 bg-white border border-[#E2E8F0] rounded-[12px] text-sm outline-none focus:border-[#3341C4]">
                 <option value="All" selected="@(Model.CategoryFilter == "All")">All Categories</option>
                 <option value="Swimming Pools" selected="@(Model.CategoryFilter == "Swimming Pools")">Swimming Pools</option>
@@ -86,7 +86,7 @@
                     </div>
                     <div class="px-5 pb-5 pt-2 flex items-center gap-2.5">
                         <a asp-controller="VenueDiscovery" asp-action="Details" asp-route-id="@v.Id" class="flex-1 py-2.5 px-4 bg-[#3341C4] hover:bg-[#232F9A] text-white text-sm font-semibold rounded-[12px] transition text-center">
-                            Book Now · @v.MinPrice.ToString("N0") EGP
+                            @(v.MinPrice > 0 ? $"Book · From {v.MinPrice:N0} EGP" : "Book Session")
                         </a>
                         <a asp-controller="VenueDiscovery" asp-action="Details" asp-route-id="@v.Id" class="py-2.5 px-4 bg-white border border-[#E2E8F0] hover:bg-[#F6F7FB] text-[#0F172A] text-sm font-semibold rounded-[12px] transition text-center">
                             Details

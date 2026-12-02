@@ -24,9 +24,9 @@ namespace SmartVenue.Business.Services.Venues
 
         public async Task<VenueDto> CreateVenueAsync(CreateVenueDto dto)
         {
-            var ownerId = dto.OwnerId > 0 
-                ? dto.OwnerId 
-                : (_currentUser.UserId ?? 1);
+            var ownerId = dto.OwnerId > 0
+                ? dto.OwnerId
+                : (_currentUser.UserId ?? throw new UnauthorizedAccessException("User must be authenticated to create a venue."));
 
             var venue = new Venue
             {
@@ -104,14 +104,24 @@ namespace SmartVenue.Business.Services.Venues
                 .Include(v => v.Images)
                 .Include(v => v.Offerings)
                 .Include(v => v.Sessions)
+                    .ThenInclude(s => s.VenueOffering)
+                .Include(v => v.Sessions)
                     .ThenInclude(s => s.TicketTypes)
                 .FirstOrDefaultAsync(v => v.Id == venueId);
 
             if (venue == null)
                 return null;
 
-            var primaryImg = venue.Images.FirstOrDefault(i => i.IsPrimary)?.Url 
-                ?? venue.Images.FirstOrDefault()?.Url;
+            var insideNow = await _context.OccupancyRecords
+                .Where(o => o.VenueId == venueId)
+                .OrderByDescending(o => o.RecordedAt)
+                .ThenByDescending(o => o.Id)
+                .Select(o => (int?)o.OccupancyCount)
+                .FirstOrDefaultAsync() ?? 0;
+
+            var primaryImg = venue.Images.FirstOrDefault(i => i.IsPrimary)?.Url
+                ?? venue.Images.FirstOrDefault()?.Url
+                ?? "https://images.unsplash.com/photo-1571902943202-507ec2618e8f?auto=format&fit=crop&w=900&q=80";
 
             return new VenueDetailsDto
             {
@@ -127,7 +137,7 @@ namespace SmartVenue.Business.Services.Venues
                 IsContracted = venue.IsContracted,
                 PrimaryImageUrl = primaryImg,
                 Rating = 4.8,
-                InsideNow = 0,
+                InsideNow = insideNow,
                 Policy = venue.Policy == null ? null : new VenuePolicyDto
                 {
                     VenueId = venue.Policy.VenueId,
@@ -272,6 +282,75 @@ namespace SmartVenue.Business.Services.Venues
                 VenueId = policy.VenueId,
                 CancellationCutoffMinutes = policy.CancellationCutoffMinutes,
                 MaxPartySize = policy.MaxPartySize
+            };
+        }
+
+        public async Task<List<VenueDto>> GetVenuesByOwnerAsync(int ownerId)
+        {
+            var venues = await _context.Venues
+                .AsNoTracking()
+                .Include(v => v.Images)
+                .Where(v => v.OwnerId == ownerId)
+                .OrderBy(v => v.Id)
+                .ToListAsync();
+
+            return venues.Select(v => MapToDto(
+                v,
+                v.Images.FirstOrDefault(i => i.IsPrimary)?.Url ?? v.Images.FirstOrDefault()?.Url
+            )).ToList();
+        }
+
+        public async Task<bool> PublishVenueAsync(int venueId, int ownerId)
+        {
+            var venue = await _context.Venues
+                .FirstOrDefaultAsync(v => v.Id == venueId && v.OwnerId == ownerId);
+
+            if (venue == null)
+                return false;
+
+            venue.Status = VenueStatus.Published;
+            venue.UpdatedAt = DateTime.UtcNow;
+            venue.UpdatedBy = _currentUser.UserId;
+
+            await _context.SaveChangesAsync();
+            return true;
+        }
+
+        public async Task<VenueDashboardStatsDto> GetVenueDashboardStatsAsync(int venueId)
+        {
+            var todayStart = DateTime.UtcNow.Date;
+            var tomorrowStart = todayStart.AddDays(1);
+
+            var insideNow = await _context.OccupancyRecords
+                .AsNoTracking()
+                .Where(o => o.VenueId == venueId)
+                .OrderByDescending(o => o.RecordedAt)
+                .ThenByDescending(o => o.Id)
+                .Select(o => (int?)o.OccupancyCount)
+                .FirstOrDefaultAsync() ?? 0;
+
+            var visitorsToday = await _context.Visits
+                .AsNoTracking()
+                .Where(v => v.VenueId == venueId && v.CheckInAt >= todayStart && v.CheckInAt < tomorrowStart)
+                .SumAsync(v => (int?)v.PartySize) ?? 0;
+
+            var bookingsTodayQuery = _context.Bookings
+                .AsNoTracking()
+                .Where(b =>
+                    b.VenueId == venueId &&
+                    b.Status == BookingStatus.Confirmed &&
+                    b.CreatedAt >= todayStart &&
+                    b.CreatedAt < tomorrowStart);
+
+            var bookingsToday = await bookingsTodayQuery.CountAsync();
+            var revenueToday = await bookingsTodayQuery.SumAsync(b => (decimal?)b.TotalAmount) ?? 0m;
+
+            return new VenueDashboardStatsDto
+            {
+                InsideNow = insideNow,
+                VisitorsToday = visitorsToday,
+                BookingsToday = bookingsToday,
+                RevenueToday = revenueToday
             };
         }
 

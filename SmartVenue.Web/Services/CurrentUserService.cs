@@ -2,7 +2,7 @@
 using System.Security.Claims;
 using SmartVenue.Business.Interfaces;
 
-namespace SmartVenue.Services
+namespace SmartVenue.Web.Services
 {
     public class CurrentUserService : ICurrentUserService
     {

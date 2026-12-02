@@ -12,6 +12,9 @@ namespace SmartVenue.Business.Services.Venues
 {
     public class VenueDiscoveryService : IVenueDiscoveryService
     {
+        private const string DefaultVenueImageUrl =
+            "https://images.unsplash.com/photo-1571902943202-507ec2618e8f?auto=format&fit=crop&w=900&q=80";
+
         private readonly IAppDbContext _context;
 
         public VenueDiscoveryService(IAppDbContext context)
@@ -22,33 +25,22 @@ namespace SmartVenue.Business.Services.Venues
         public async Task<List<VenueListItemDto>> GetAllVenuesAsync()
         {
             var venues = await _context.Venues
+                .AsNoTracking()
                 .Where(v => v.Status == VenueStatus.Published && v.IsContracted)
                 .Include(v => v.Images)
                 .Include(v => v.Offerings)
                 .OrderByDescending(v => v.Id)
                 .ToListAsync();
 
-            return venues.Select(v => new VenueListItemDto
-            {
-                Id = v.Id,
-                Name = v.Name,
-                Description = v.Description,
-                VenueType = v.VenueType,
-                Address = v.Address,
-                City = v.City,
-                TotalCapacity = v.TotalCapacity,
-                PrimaryImageUrl = v.Images.FirstOrDefault(i => i.IsPrimary)?.Url 
-                    ?? v.Images.FirstOrDefault()?.Url 
-                    ?? "https://images.unsplash.com/photo-1571902943202-507ec2618e8f?auto=format&fit=crop&w=900&q=80",
-                MinPrice = v.Offerings.Where(o => o.IsActive).Select(o => o.BasePrice).DefaultIfEmpty(150m).Min(),
-                InsideNow = (int)(v.TotalCapacity * 0.3), // Simulated realistic live occupancy
-                Rating = 4.8
-            }).ToList();
+            var occupancyLookup = await GetLatestOccupancyLookupAsync(venues.Select(v => v.Id).ToList());
+
+            return venues.Select(v => MapListItem(v, occupancyLookup.GetValueOrDefault(v.Id, 0))).ToList();
         }
 
         public async Task<List<VenueListItemDto>> SearchVenuesAsync(VenueSearchDto searchDto)
         {
             var query = _context.Venues
+                .AsNoTracking()
                 .Where(v => v.Status == VenueStatus.Published && v.IsContracted)
                 .Include(v => v.Images)
                 .Include(v => v.Offerings)
@@ -90,31 +82,21 @@ namespace SmartVenue.Business.Services.Venues
                 .Take(pageSize)
                 .ToListAsync();
 
-            return venues.Select(v => new VenueListItemDto
-            {
-                Id = v.Id,
-                Name = v.Name,
-                Description = v.Description,
-                VenueType = v.VenueType,
-                Address = v.Address,
-                City = v.City,
-                TotalCapacity = v.TotalCapacity,
-                PrimaryImageUrl = v.Images.FirstOrDefault(i => i.IsPrimary)?.Url 
-                    ?? v.Images.FirstOrDefault()?.Url 
-                    ?? "https://images.unsplash.com/photo-1571902943202-507ec2618e8f?auto=format&fit=crop&w=900&q=80",
-                MinPrice = v.Offerings.Where(o => o.IsActive).Select(o => o.BasePrice).DefaultIfEmpty(150m).Min(),
-                InsideNow = (int)(v.TotalCapacity * 0.3),
-                Rating = 4.8
-            }).ToList();
+            var occupancyLookup = await GetLatestOccupancyLookupAsync(venues.Select(v => v.Id).ToList());
+
+            return venues.Select(v => MapListItem(v, occupancyLookup.GetValueOrDefault(v.Id, 0))).ToList();
         }
 
         public async Task<VenueDetailsDto?> GetVenueDetailsAsync(int venueId)
         {
             var venue = await _context.Venues
+                .AsNoTracking()
                 .Where(v => v.Id == venueId && v.Status == VenueStatus.Published && v.IsContracted)
                 .Include(v => v.Policy)
                 .Include(v => v.Images)
                 .Include(v => v.Offerings.Where(o => o.IsActive))
+                .Include(v => v.Sessions.Where(s => s.IsActive))
+                    .ThenInclude(s => s.VenueOffering)
                 .Include(v => v.Sessions.Where(s => s.IsActive))
                     .ThenInclude(s => s.TicketTypes.Where(t => t.IsActive))
                 .FirstOrDefaultAsync();
@@ -122,9 +104,17 @@ namespace SmartVenue.Business.Services.Venues
             if (venue == null)
                 return null;
 
-            var primaryImg = venue.Images.FirstOrDefault(i => i.IsPrimary)?.Url 
+            var insideNow = await _context.OccupancyRecords
+                .AsNoTracking()
+                .Where(o => o.VenueId == venueId)
+                .OrderByDescending(o => o.RecordedAt)
+                .ThenByDescending(o => o.Id)
+                .Select(o => (int?)o.OccupancyCount)
+                .FirstOrDefaultAsync() ?? 0;
+
+            var primaryImg = venue.Images.FirstOrDefault(i => i.IsPrimary)?.Url
                 ?? venue.Images.FirstOrDefault()?.Url
-                ?? "https://images.unsplash.com/photo-1571902943202-507ec2618e8f?auto=format&fit=crop&w=900&q=80";
+                ?? DefaultVenueImageUrl;
 
             return new VenueDetailsDto
             {
@@ -140,7 +130,7 @@ namespace SmartVenue.Business.Services.Venues
                 IsContracted = venue.IsContracted,
                 PrimaryImageUrl = primaryImg,
                 Rating = 4.8,
-                InsideNow = (int)(venue.TotalCapacity * 0.3),
+                InsideNow = insideNow,
                 Policy = venue.Policy == null ? null : new VenuePolicyDto
                 {
                     VenueId = venue.Policy.VenueId,
@@ -185,6 +175,41 @@ namespace SmartVenue.Business.Services.Venues
                         IsActive = t.IsActive
                     }).ToList()
                 }).ToList()
+            };
+        }
+
+        private async Task<Dictionary<int, int>> GetLatestOccupancyLookupAsync(List<int> venueIds)
+        {
+            if (venueIds.Count == 0)
+                return new Dictionary<int, int>();
+
+            var latestRecords = await _context.OccupancyRecords
+                .AsNoTracking()
+                .Where(o => venueIds.Contains(o.VenueId))
+                .GroupBy(o => o.VenueId)
+                .Select(g => g.OrderByDescending(o => o.RecordedAt).ThenByDescending(o => o.Id).First())
+                .ToListAsync();
+
+            return latestRecords.ToDictionary(r => r.VenueId, r => r.OccupancyCount);
+        }
+
+        private static VenueListItemDto MapListItem(Entities.Venues.Venue v, int insideNow)
+        {
+            return new VenueListItemDto
+            {
+                Id = v.Id,
+                Name = v.Name,
+                Description = v.Description,
+                VenueType = v.VenueType,
+                Address = v.Address,
+                City = v.City,
+                TotalCapacity = v.TotalCapacity,
+                PrimaryImageUrl = v.Images.FirstOrDefault(i => i.IsPrimary)?.Url
+                    ?? v.Images.FirstOrDefault()?.Url
+                    ?? DefaultVenueImageUrl,
+                MinPrice = v.Offerings.Where(o => o.IsActive).Select(o => o.BasePrice).DefaultIfEmpty(0m).Min(),
+                InsideNow = insideNow,
+                Rating = 4.8
             };
         }
     }

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using SmartVenue.Business.DTOs.Venue;
 
@@ -13,5 +14,9 @@ namespace SmartVenue.Business.Interfaces.Venues
         Task<bool> RemoveVenueImageAsync(int imageId);
         Task<VenuePolicyDto?> GetVenuePolicyAsync(int venueId);
         Task<VenuePolicyDto> UpdateVenuePolicyAsync(int venueId, VenuePolicyDto dto);
+
+        Task<List<VenueDto>> GetVenuesByOwnerAsync(int ownerId);
+        Task<bool> PublishVenueAsync(int venueId, int ownerId);
+        Task<VenueDashboardStatsDto> GetVenueDashboardStatsAsync(int venueId);
     }
 }

@@ -1,14 +1,33 @@
-using Microsoft.AspNetCore.Mvc;
-using SmartVenue.Models;
 using System.Diagnostics;
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using SmartVenue.Business.Interfaces.Venues;
+using SmartVenue.Web.Models;
+using SmartVenue.Web.ViewModels.Venue;
 
-namespace SmartVenue.Controllers
+namespace SmartVenue.Web.Controllers
 {
+    [AllowAnonymous]
     public class HomeController : Controller
     {
-        public IActionResult Index()
+        private readonly IVenueDiscoveryService _discoveryService;
+
+        public HomeController(IVenueDiscoveryService discoveryService)
         {
-            return View();
+            _discoveryService = discoveryService;
+        }
+
+        public async Task<IActionResult> Index()
+        {
+            var featured = await _discoveryService.GetAllVenuesAsync();
+            var vm = new PublicHomeViewModel
+            {
+                FeaturedVenues = featured.Take(3).ToList()
+            };
+
+            return View(vm);
         }
 
         public IActionResult Privacy()

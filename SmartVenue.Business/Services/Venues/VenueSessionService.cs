@@ -28,9 +28,10 @@ namespace SmartVenue.Business.Services.Venues
             if (!venueExists)
                 throw new InvalidOperationException($"Venue with ID {dto.VenueId} does not exist.");
 
-            var offeringExists = await _context.VenueOfferings.AnyAsync(o => o.Id == dto.VenueOfferingId);
-            if (!offeringExists)
-                throw new InvalidOperationException($"VenueOffering with ID {dto.VenueOfferingId} does not exist.");
+            var offering = await _context.VenueOfferings
+                .FirstOrDefaultAsync(o => o.Id == dto.VenueOfferingId && o.VenueId == dto.VenueId);
+            if (offering == null)
+                throw new InvalidOperationException($"VenueOffering with ID {dto.VenueOfferingId} does not belong to this venue.");
 
             var session = new VenueSession
             {
@@ -49,13 +50,12 @@ namespace SmartVenue.Business.Services.Venues
             await _context.VenueSessions.AddAsync(session);
             await _context.SaveChangesAsync();
 
-            // Auto-create a default standard ticket type if offering exists
-            var offering = await _context.VenueOfferings.FirstOrDefaultAsync(o => o.Id == dto.VenueOfferingId);
+            // Auto-create a default standard ticket type using the offering price
             var defaultTicket = new SessionTicketType
             {
                 VenueSessionId = session.Id,
                 Name = "Standard Pass",
-                Price = offering?.BasePrice ?? 150m,
+                Price = offering.BasePrice,
                 IsActive = true,
                 CreatedAt = DateTime.UtcNow,
                 CreatedBy = _currentUser.UserId
@@ -68,7 +68,7 @@ namespace SmartVenue.Business.Services.Venues
                 Id = session.Id,
                 VenueId = session.VenueId,
                 VenueOfferingId = session.VenueOfferingId,
-                OfferingName = offering?.Name ?? string.Empty,
+                OfferingName = offering.Name,
                 Name = session.Name,
                 StartTime = session.StartTime,
                 EndTime = session.EndTime,
@@ -150,6 +150,7 @@ namespace SmartVenue.Business.Services.Venues
         public async Task<List<VenueSessionDto>> GetVenueSessionsAsync(int venueId)
         {
             return await _context.VenueSessions
+                .AsNoTracking()
                 .Include(s => s.VenueOffering)
                 .Include(s => s.TicketTypes)
                 .Where(s => s.VenueId == venueId)
@@ -179,8 +180,8 @@ namespace SmartVenue.Business.Services.Venues
         }
 
         public async Task<List<SessionOccurrenceDto>> CreateSessionOccurrenceAsync(
-            int sessionId, 
-            DateOnly startDate, 
+            int sessionId,
+            DateOnly startDate,
             DateOnly endDate)
         {
             var session = await _context.VenueSessions
@@ -242,6 +243,7 @@ namespace SmartVenue.Business.Services.Venues
                 Id = o.Id,
                 VenueId = o.VenueId,
                 VenueSessionId = o.VenueSessionId,
+                VenueOfferingId = session.VenueOfferingId,
                 SessionName = session.Name,
                 StartAt = o.StartAt,
                 EndAt = o.EndAt,
@@ -257,7 +259,9 @@ namespace SmartVenue.Business.Services.Venues
             var endOfDay = date.ToDateTime(TimeOnly.MaxValue);
 
             return await _context.SessionOccurrences
+                .AsNoTracking()
                 .Include(o => o.VenueSession)
+                    .ThenInclude(s => s.TicketTypes)
                 .Where(o => o.VenueId == venueId && o.StartAt >= startOfDay && o.StartAt <= endOfDay)
                 .OrderBy(o => o.StartAt)
                 .Select(o => new SessionOccurrenceDto
@@ -265,14 +269,96 @@ namespace SmartVenue.Business.Services.Venues
                     Id = o.Id,
                     VenueId = o.VenueId,
                     VenueSessionId = o.VenueSessionId,
+                    VenueOfferingId = o.VenueSession != null ? o.VenueSession.VenueOfferingId : 0,
                     SessionName = o.VenueSession != null ? o.VenueSession.Name : string.Empty,
                     StartAt = o.StartAt,
                     EndAt = o.EndAt,
                     Capacity = o.Capacity,
                     ReservedCount = o.ReservedCount,
-                    Status = o.Status
+                    Status = o.Status,
+                    TicketTypes = o.VenueSession != null
+                        ? o.VenueSession.TicketTypes.Where(t => t.IsActive).Select(t => new SessionTicketTypeDto
+                        {
+                            Id = t.Id,
+                            VenueSessionId = t.VenueSessionId,
+                            Name = t.Name,
+                            Price = t.Price,
+                            IsActive = t.IsActive
+                        }).ToList()
+                        : new List<SessionTicketTypeDto>()
                 })
                 .ToListAsync();
+        }
+
+        public async Task<List<SessionOccurrenceDto>> GetUpcomingOccurrencesAsync(int venueId, int daysAhead = 7)
+        {
+            var now = DateTime.UtcNow;
+            var horizon = now.Date.AddDays(Math.Max(1, daysAhead) + 1);
+
+            return await _context.SessionOccurrences
+                .AsNoTracking()
+                .Include(o => o.VenueSession)
+                    .ThenInclude(s => s.TicketTypes)
+                .Where(o =>
+                    o.VenueId == venueId &&
+                    o.Status == SessionOccurrenceStatus.Open &&
+                    o.EndAt > now &&
+                    o.StartAt < horizon &&
+                    o.VenueSession.IsActive)
+                .OrderBy(o => o.StartAt)
+                .Select(o => new SessionOccurrenceDto
+                {
+                    Id = o.Id,
+                    VenueId = o.VenueId,
+                    VenueSessionId = o.VenueSessionId,
+                    VenueOfferingId = o.VenueSession.VenueOfferingId,
+                    SessionName = o.VenueSession.Name,
+                    StartAt = o.StartAt,
+                    EndAt = o.EndAt,
+                    Capacity = o.Capacity,
+                    ReservedCount = o.ReservedCount,
+                    Status = o.Status,
+                    TicketTypes = o.VenueSession.TicketTypes.Where(t => t.IsActive).Select(t => new SessionTicketTypeDto
+                    {
+                        Id = t.Id,
+                        VenueSessionId = t.VenueSessionId,
+                        Name = t.Name,
+                        Price = t.Price,
+                        IsActive = t.IsActive
+                    }).ToList()
+                })
+                .ToListAsync();
+        }
+
+        public async Task<SessionOccurrenceDto?> GetSessionOccurrenceByIdAsync(int occurrenceId)
+        {
+            return await _context.SessionOccurrences
+                .AsNoTracking()
+                .Include(o => o.VenueSession)
+                    .ThenInclude(s => s.TicketTypes)
+                .Where(o => o.Id == occurrenceId)
+                .Select(o => new SessionOccurrenceDto
+                {
+                    Id = o.Id,
+                    VenueId = o.VenueId,
+                    VenueSessionId = o.VenueSessionId,
+                    VenueOfferingId = o.VenueSession.VenueOfferingId,
+                    SessionName = o.VenueSession.Name,
+                    StartAt = o.StartAt,
+                    EndAt = o.EndAt,
+                    Capacity = o.Capacity,
+                    ReservedCount = o.ReservedCount,
+                    Status = o.Status,
+                    TicketTypes = o.VenueSession.TicketTypes.Where(t => t.IsActive).Select(t => new SessionTicketTypeDto
+                    {
+                        Id = t.Id,
+                        VenueSessionId = t.VenueSessionId,
+                        Name = t.Name,
+                        Price = t.Price,
+                        IsActive = t.IsActive
+                    }).ToList()
+                })
+                .FirstOrDefaultAsync();
         }
 
         public async Task<SessionTicketTypeDto> AddSessionTicketTypeAsync(CreateSessionTicketTypeDto dto)
@@ -333,6 +419,7 @@ namespace SmartVenue.Business.Services.Venues
         public async Task<List<SessionTicketTypeDto>> GetSessionTicketTypesAsync(int sessionId)
         {
             return await _context.SessionTicketTypes
+                .AsNoTracking()
                 .Where(t => t.VenueSessionId == sessionId)
                 .OrderBy(t => t.Price)
                 .Select(t => new SessionTicketTypeDto

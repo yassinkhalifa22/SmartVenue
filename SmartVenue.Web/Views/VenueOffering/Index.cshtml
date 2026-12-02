@@ -2,8 +2,8 @@
 @{
     Layout = "_VenueLayout";
     ViewData["Title"] = "Services & Pricing";
-    var venueId = ViewBag.VenueId as int? ?? 1;
     var venue = ViewBag.Venue as SmartVenue.Business.DTOs.Venue.VenueDetailsDto;
+    var venueId = ViewBag.VenueId as int? ?? venue?.Id ?? 0;
 }
 
 <div class="min-h-screen flex bg-[#F6F7FB]">

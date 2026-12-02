@@ -1,69 +1,181 @@
-﻿<!DOCTYPE html>
-<html lang="en">
+﻿@using SmartVenue.Business.Constants
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - SmartVenue</title>
-    <script type="importmap"></script>
-    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
-    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/SmartVenue.styles.css" asp-append-version="true" />
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Cairo -->
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Cairo', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            primary: '#3341C4',
+                            dark: '#232F9A',
+                            tint: '#E8EAFB',
+                            teal: '#0F766E',
+                            tealTint: '#D5F5EF',
+                            ink: '#0F172A',
+                            muted: '#475569',
+                            border: '#E2E8F0',
+                            bg: '#F6F7FB',
+                        }
+                    },
+                    borderRadius: {
+                        'sv': '12px',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Inter', 'Cairo', sans-serif;
+            line-height: 1.6;
+            background-color: #F6F7FB;
+            color: #0F172A;
+        }
+        .fade-in { animation: fadeIn 0.25s ease-out; }
+        @@keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+    @await RenderSectionAsync("Styles", required: false)
 </head>
-<body>
-    <header>
-        <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow mb-3">
-            <div class="container-fluid">
-                <a class="navbar-brand" asp-area="" asp-controller="Home" asp-action="Index">SmartVenue</a>
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
-                        aria-expanded="false" aria-label="Toggle navigation">
-                    <span class="navbar-toggler-icon"></span>
-                </button>
-                <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
-                    <ul class="navbar-nav flex-grow-1">
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Index">Home</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-controller="Notification" asp-action="Index">🔔 Notifications</a>
-                        </li>
-                        @if (User.Identity?.IsAuthenticated == true)
-                        {
-                            <li class="nav-item">
-                                <a class="nav-link text-dark" asp-controller="VenueJoinRequest" asp-action="Create">Add my venue</a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link text-dark" asp-controller="VenueJoinRequest" asp-action="My">My requests</a>
-                            </li>
-                        }
+<body class="min-h-screen flex flex-col justify-between bg-[#F6F7FB] text-[#0F172A]">
+    <!-- Unified SmartVenue Navbar -->
+    <header class="bg-white border-b border-[#E2E8F0] sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-6">
+                <a asp-controller="Home" asp-action="Index" class="flex items-center gap-2.5 shrink-0">
+                    <div class="w-8 h-8 rounded-[8px] bg-[#3341C4] flex items-center justify-center text-white font-bold text-base">S</div>
+                    <span class="font-bold text-xl tracking-tight text-[#0F172A]">SmartVenue</span>
+                </a>
+                <nav class="hidden md:flex items-center gap-5 text-[14px] font-medium">
+                    <a asp-controller="Home" asp-action="Index" class="text-[#475569] hover:text-[#3341C4] transition">Home</a>
+                    <a asp-controller="VenueDiscovery" asp-action="Explore" class="text-[#475569] hover:text-[#3341C4] transition">Explore Venues</a>
 
-                        @if (User.IsInRole("PlatformAdmin"))
-                        {
-                            <li class="nav-item">
-                                <a class="nav-link text-dark" asp-controller="VenueJoinRequest" asp-action="Index">Join requests</a>
-                            </li>
-                        }
-                    </ul>
-                </div>
+                    @if (User.Identity?.IsAuthenticated == true)
+                    {
+                        <a asp-controller="Booking" asp-action="MyBookings" class="text-[#475569] hover:text-[#3341C4] transition">My Bookings</a>
+                        <a asp-controller="Notification" asp-action="Index" class="text-[#475569] hover:text-[#3341C4] transition flex items-center gap-1">
+                            <i data-lucide="bell" class="w-4 h-4"></i>
+                            <span>Notifications</span>
+                        </a>
+                        <a asp-controller="VenueJoinRequest" asp-action="Create" class="text-[#475569] hover:text-[#3341C4] transition">Add My Venue</a>
+                        <a asp-controller="VenueJoinRequest" asp-action="My" class="text-[#475569] hover:text-[#3341C4] transition">My Requests</a>
+                    }
+
+                    @if (User.IsInRole(AppRoles.VenueOwner))
+                    {
+                        <a asp-controller="Venue" asp-action="Index" class="text-[#3341C4] font-semibold hover:text-[#232F9A] transition flex items-center gap-1">
+                            <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+                            <span>Owner Portal</span>
+                        </a>
+                    }
+
+                    @if (User.IsInRole(AppRoles.VenueEmployee))
+                    {
+                        <a asp-controller="Visits" asp-action="Index" asp-route-venueId="1" class="text-[#0F766E] font-semibold hover:opacity-80 transition flex items-center gap-1">
+                            <i data-lucide="qr-code" class="w-4 h-4"></i>
+                            <span>Gate Check-In</span>
+                        </a>
+                    }
+
+                    @if (User.IsInRole(AppRoles.PlatformAdmin))
+                    {
+                        <a asp-controller="VenueJoinRequest" asp-action="Index" class="text-[#3341C4] font-semibold hover:text-[#232F9A] transition flex items-center gap-1">
+                            <i data-lucide="shield-check" class="w-4 h-4"></i>
+                            <span>Admin Requests</span>
+                        </a>
+                    }
+                </nav>
             </div>
-        </nav>
-    </header>
-    <div class="container">
-        <main role="main" class="pb-3">
-            @RenderBody()
-        </main>
-    </div>
 
-    <footer class="border-top footer text-muted">
-        <div class="container">
-            &copy; 2026 - SmartVenue - <a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
+            <div class="flex items-center gap-2.5 shrink-0">
+                @if (User.Identity?.IsAuthenticated == true)
+                {
+                    <a asp-controller="Account" asp-action="Profile" class="flex items-center gap-2 px-3 py-1.5 text-sm font-semibold text-[#0F172A] bg-[#F6F7FB] hover:bg-[#E8EAFB] rounded-[12px] border border-[#E2E8F0] transition">
+                        <span class="w-6 h-6 rounded-full bg-[#3341C4] text-white text-xs flex items-center justify-center font-bold">
+                            @(User.Identity.Name?.Substring(0, 1).ToUpperInvariant() ?? "U")
+                        </span>
+                        <span class="hidden sm:inline max-w-[140px] truncate">@User.Identity.Name</span>
+                    </a>
+                    <form asp-controller="Auth" asp-action="Logout" method="post" class="inline">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="px-3 py-1.5 text-sm font-semibold text-[#991B1B] hover:bg-[#FEE2E2]/60 rounded-[12px] transition">
+                            Logout
+                        </button>
+                    </form>
+                }
+                else
+                {
+                    <a asp-controller="Auth" asp-action="Login" class="px-4 py-2 text-sm font-semibold text-[#0F172A] hover:bg-[#F6F7FB] rounded-[12px] transition">Login</a>
+                    <a asp-controller="Auth" asp-action="Register" class="px-4 py-2 text-sm font-semibold bg-[#3341C4] hover:bg-[#232F9A] text-white rounded-[12px] transition shadow-xs">Register</a>
+                }
+            </div>
+        </div>
+    </header>
+
+    <!-- Global Toast/Alert Messages -->
+    @{
+        var successMsg = TempData["Success"] ?? TempData["SuccessMessage"] ?? TempData["BookingSuccess"];
+        var errorMsg = TempData["Error"] ?? TempData["ErrorMessage"] ?? TempData["BookingError"];
+    }
+    @if (successMsg != null)
+    {
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 w-full">
+            <div class="bg-[#D5F5EF] border border-[#0F766E]/20 text-[#0F766E] px-4 py-3 rounded-[12px] flex items-center gap-2.5 shadow-xs">
+                <i data-lucide="check-circle" class="w-5 h-5 shrink-0"></i>
+                <span class="font-medium text-sm">@successMsg</span>
+            </div>
+        </div>
+    }
+    @if (errorMsg != null)
+    {
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 w-full">
+            <div class="bg-[#FEE2E2] border border-[#EF4444]/20 text-[#991B1B] px-4 py-3 rounded-[12px] flex items-center gap-2.5 shadow-xs">
+                <i data-lucide="alert-circle" class="w-5 h-5 shrink-0"></i>
+                <span class="font-medium text-sm">@errorMsg</span>
+            </div>
+        </div>
+    }
+
+    <!-- Main Content -->
+    <main class="flex-1 w-full">
+        @RenderBody()
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-[#E2E8F0] mt-16 py-8 px-4">
+        <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-[13px] text-[#475569]">
+            <div class="font-bold text-[#0F172A] flex items-center gap-2">
+                <div class="w-5 h-5 rounded-[4px] bg-[#3341C4] flex items-center justify-center text-white font-bold text-xs">S</div>
+                <span>SmartVenue</span>
+            </div>
+            <div>Real-time Occupancy · Instant Booking · QR Gate Access</div>
+            <div>&copy; 2026 SmartVenue. <a asp-controller="Home" asp-action="Privacy" class="underline hover:text-[#0F172A]">Privacy</a></div>
         </div>
     </footer>
+
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
-    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="~/js/site.js" asp-append-version="true"></script>
+    <script>
+        if (window.lucide) {
+            lucide.createIcons();
+        }
+    </script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>
