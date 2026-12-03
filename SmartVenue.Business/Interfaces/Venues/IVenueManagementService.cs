@@ -18,5 +18,17 @@ namespace SmartVenue.Business.Interfaces.Venues
         Task<List<VenueDto>> GetVenuesByOwnerAsync(int ownerId);
         Task<bool> PublishVenueAsync(int venueId, int ownerId);
         Task<VenueDashboardStatsDto> GetVenueDashboardStatsAsync(int venueId);
+        Task<bool> UpdateVenueRatingAsync(int venueId);
+
+        Task<VenueOperatingHourDto> AddOperatingHourAsync(int venueId, VenueOperatingHourDto dto);
+        Task<VenueOperatingHourDto?> UpdateOperatingHourAsync(int operatingHourId, VenueOperatingHourDto dto);
+        Task<List<VenueOperatingHourDto>> GetOperatingHoursAsync(int venueId);
+
+        Task<ExternalBookingLinkDto> AddExternalBookingLinkAsync(int venueId, ExternalBookingLinkDto dto);
+        Task<ExternalBookingLinkDto?> UpdateExternalBookingLinkAsync(int linkId, ExternalBookingLinkDto dto);
+        Task<bool> VerifyExternalBookingLinkAsync(int linkId, bool isVerified);
+
+        Task<VenuePartnershipDto?> GetVenuePartnershipAsync(int venueId);
+        Task<VenuePartnershipDto> SaveVenuePartnershipAsync(int venueId, VenuePartnershipDto dto);
     }
 }

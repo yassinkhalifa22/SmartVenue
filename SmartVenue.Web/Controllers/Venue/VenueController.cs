@@ -112,7 +112,10 @@ namespace SmartVenue.Web.Controllers.Venue
                 City = venue.City,
                 TotalCapacity = venue.TotalCapacity,
                 CancellationCutoffMinutes = policy?.CancellationCutoffMinutes ?? 60,
-                MaxPartySize = policy?.MaxPartySize ?? 10
+                MaxPartySize = policy?.MaxPartySize ?? 10,
+                ShowPublicOccupancy = policy?.ShowPublicOccupancy ?? true,
+                AllowReviews = policy?.AllowReviews ?? true,
+                RequiresPayment = policy?.RequiresPayment ?? false
             };
 
             ViewBag.Venue = venue;
@@ -150,11 +153,17 @@ namespace SmartVenue.Web.Controllers.Venue
 
             await _venueManagementService.UpdateVenueAsync(model.VenueId, updateDto);
 
+            var existingPolicy = await _venueManagementService.GetVenuePolicyAsync(model.VenueId);
             var policyDto = new VenuePolicyDto
             {
                 VenueId = model.VenueId,
                 CancellationCutoffMinutes = model.CancellationCutoffMinutes,
-                MaxPartySize = model.MaxPartySize
+                MaxPartySize = model.MaxPartySize,
+                ShowPublicOccupancy = model.ShowPublicOccupancy,
+                AllowReviews = model.AllowReviews,
+                RequiresPayment = model.RequiresPayment,
+                HoldMinutes = existingPolicy?.HoldMinutes ?? 15,
+                WaitingListOfferMinutes = existingPolicy?.WaitingListOfferMinutes ?? 10
             };
 
             await _venueManagementService.UpdateVenuePolicyAsync(model.VenueId, policyDto);
@@ -268,6 +277,198 @@ namespace SmartVenue.Web.Controllers.Venue
             ViewBag.Occurrences = occurrences;
 
             return View(sessions);
+        }
+
+        // GET: /Venue/OperatingHours
+        [HttpGet]
+        public async Task<IActionResult> OperatingHours(int? venueId)
+        {
+            var (venue, ownerVenues, error) = await ResolveOwnerVenueAsync(venueId);
+            if (error != null) return error;
+            if (venue == null) return RedirectToAction(nameof(Index));
+
+            var existing = await _venueManagementService.GetOperatingHoursAsync(venue.Id);
+            var fullWeek = Enum.GetValues<DayOfWeek>()
+                .Select(day => existing.FirstOrDefault(h => h.DayOfWeek == day) ?? new VenueOperatingHourDto
+                {
+                    VenueId = venue.Id,
+                    DayOfWeek = day,
+                    OpenTime = new TimeOnly(9, 0),
+                    CloseTime = new TimeOnly(22, 0),
+                    IsClosed = false
+                })
+                .ToList();
+
+            ViewBag.Venue = venue;
+            ViewBag.VenueId = venue.Id;
+            ViewBag.OwnerVenues = ownerVenues;
+            return View(fullWeek);
+        }
+
+        // POST: /Venue/SaveOperatingHour
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SaveOperatingHour(VenueOperatingHourDto dto)
+        {
+            var (venue, _, error) = await ResolveOwnerVenueAsync(dto.VenueId);
+            if (error != null) return error;
+            if (venue == null) return NotFound();
+
+            try
+            {
+                if (dto.Id > 0)
+                    await _venueManagementService.UpdateOperatingHourAsync(dto.Id, dto);
+                else
+                    await _venueManagementService.AddOperatingHourAsync(venue.Id, dto);
+
+                TempData["SuccessMessage"] = $"Operating hours for {dto.DayOfWeek} saved successfully.";
+            }
+            catch (ArgumentException ex)
+            {
+                TempData["ErrorMessage"] = ex.Message;
+            }
+
+            return RedirectToAction(nameof(OperatingHours), new { venueId = venue.Id });
+        }
+
+        // POST: /Venue/SaveAllOperatingHours
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SaveAllOperatingHours(int venueId, List<VenueOperatingHourDto> hours)
+        {
+            var (venue, _, error) = await ResolveOwnerVenueAsync(venueId);
+            if (error != null) return error;
+            if (venue == null) return NotFound();
+
+            try
+            {
+                foreach (var hour in hours)
+                {
+                    hour.VenueId = venue.Id;
+                    await _venueManagementService.AddOperatingHourAsync(venue.Id, hour);
+                }
+
+                TempData["SuccessMessage"] = "Weekly operating hours saved successfully.";
+            }
+            catch (ArgumentException ex)
+            {
+                TempData["ErrorMessage"] = ex.Message;
+            }
+
+            return RedirectToAction(nameof(OperatingHours), new { venueId = venue.Id });
+        }
+
+        // GET: /Venue/ExternalLinks
+        [HttpGet]
+        public async Task<IActionResult> ExternalLinks(int? venueId)
+        {
+            var (venue, ownerVenues, error) = await ResolveOwnerVenueAsync(venueId);
+            if (error != null) return error;
+            if (venue == null) return RedirectToAction(nameof(Index));
+
+            ViewBag.Venue = venue;
+            ViewBag.VenueId = venue.Id;
+            ViewBag.OwnerVenues = ownerVenues;
+            return View(venue.ExternalBookingLinks);
+        }
+
+        // POST: /Venue/AddExternalLink
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> AddExternalLink(ExternalBookingLinkDto dto)
+        {
+            var (venue, _, error) = await ResolveOwnerVenueAsync(dto.VenueId);
+            if (error != null) return error;
+            if (venue == null) return NotFound();
+
+            if (!ModelState.IsValid)
+            {
+                TempData["ErrorMessage"] = "Please provide a valid URL (https://...).";
+                return RedirectToAction(nameof(ExternalLinks), new { venueId = venue.Id });
+            }
+
+            await _venueManagementService.AddExternalBookingLinkAsync(venue.Id, dto);
+            TempData["SuccessMessage"] = $"External booking link '{dto.Label ?? dto.Url}' added!";
+            return RedirectToAction(nameof(ExternalLinks), new { venueId = venue.Id });
+        }
+
+        // POST: /Venue/UpdateExternalLink
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> UpdateExternalLink(ExternalBookingLinkDto dto)
+        {
+            var (venue, _, error) = await ResolveOwnerVenueAsync(dto.VenueId);
+            if (error != null) return error;
+            if (venue == null) return NotFound();
+
+            if (!ModelState.IsValid)
+            {
+                TempData["ErrorMessage"] = "Please provide a valid booking URL.";
+                return RedirectToAction(nameof(ExternalLinks), new { venueId = venue.Id });
+            }
+
+            await _venueManagementService.UpdateExternalBookingLinkAsync(dto.Id, dto);
+            TempData["SuccessMessage"] = "External booking link updated!";
+            return RedirectToAction(nameof(ExternalLinks), new { venueId = venue.Id });
+        }
+
+        // POST: /Venue/VerifyExternalLink
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> VerifyExternalLink(int linkId, int venueId, bool isVerified)
+        {
+            var (venue, _, error) = await ResolveOwnerVenueAsync(venueId);
+            if (error != null) return error;
+            if (venue == null) return NotFound();
+
+            await _venueManagementService.VerifyExternalBookingLinkAsync(linkId, isVerified);
+            TempData["SuccessMessage"] = isVerified
+                ? "External booking link marked as Official Verified!"
+                : "External booking link verification removed.";
+            return RedirectToAction(nameof(ExternalLinks), new { venueId = venue.Id });
+        }
+
+        // GET: /Venue/Partnership
+        [HttpGet]
+        public async Task<IActionResult> Partnership(int? venueId)
+        {
+            var (venue, ownerVenues, error) = await ResolveOwnerVenueAsync(venueId);
+            if (error != null) return error;
+            if (venue == null) return RedirectToAction(nameof(Index));
+
+            var partnership = await _venueManagementService.GetVenuePartnershipAsync(venue.Id)
+                ?? new VenuePartnershipDto
+                {
+                    VenueId = venue.Id,
+                    Status = venue.IsContracted
+                        ? SmartVenue.Business.Enums.PartnershipStatus.Active
+                        : SmartVenue.Business.Enums.PartnershipStatus.Prospect
+                };
+
+            ViewBag.Venue = venue;
+            ViewBag.VenueId = venue.Id;
+            ViewBag.OwnerVenues = ownerVenues;
+            return View(partnership);
+        }
+
+        // POST: /Venue/SavePartnership
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SavePartnership(VenuePartnershipDto dto)
+        {
+            var (venue, _, error) = await ResolveOwnerVenueAsync(dto.VenueId);
+            if (error != null) return error;
+            if (venue == null) return NotFound();
+
+            if (!ModelState.IsValid)
+            {
+                TempData["ErrorMessage"] = "Please verify your partnership contract details.";
+                return RedirectToAction(nameof(Partnership), new { venueId = venue.Id });
+            }
+
+            await _venueManagementService.SaveVenuePartnershipAsync(venue.Id, dto);
+            TempData["SuccessMessage"] = $"Partnership updated ({dto.Status}). Venue mode synced cleanly.";
+            return RedirectToAction(nameof(Partnership), new { venueId = venue.Id });
         }
     }
 }

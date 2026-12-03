@@ -15,14 +15,22 @@ namespace SmartVenue.Business.DTOs.Venue
         public int TotalCapacity { get; set; }
         public VenueStatus Status { get; set; }
         public bool IsContracted { get; set; }
+        public PartnershipStatus? PartnershipStatus { get; set; }
+        public string? ContactPhone { get; set; }
+        public string? WebsiteUrl { get; set; }
         public string? PrimaryImageUrl { get; set; }
         public double Rating { get; set; } = 4.8;
+        public decimal AverageRating { get; set; }
+        public int ReviewCount { get; set; }
         public int InsideNow { get; set; }
         public int OccupancyPercentage => TotalCapacity > 0 ? (int)System.Math.Round((double)InsideNow / TotalCapacity * 100) : 0;
 
         public VenuePolicyDto? Policy { get; set; }
+        public VenuePartnershipDto? Partnership { get; set; }
         public List<VenueImageDto> Images { get; set; } = new();
         public List<VenueOfferingDto> Offerings { get; set; } = new();
         public List<VenueSessionDto> Sessions { get; set; } = new();
+        public List<VenueOperatingHourDto> OperatingHours { get; set; } = new();
+        public List<ExternalBookingLinkDto> ExternalBookingLinks { get; set; } = new();
     }
 }

@@ -34,5 +34,9 @@ namespace SmartVenue.Web.ViewModels.Venue
 
         [Range(1, 100)]
         public int MaxPartySize { get; set; } = 10;
+
+        public bool ShowPublicOccupancy { get; set; } = true;
+        public bool AllowReviews { get; set; } = true;
+        public bool RequiresPayment { get; set; }
     }
 }

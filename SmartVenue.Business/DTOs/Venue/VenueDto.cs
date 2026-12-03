@@ -15,6 +15,11 @@ namespace SmartVenue.Business.DTOs.Venue
         public int TotalCapacity { get; set; }
         public VenueStatus Status { get; set; }
         public bool IsContracted { get; set; }
+        public PartnershipStatus? PartnershipStatus { get; set; }
+        public decimal AverageRating { get; set; }
+        public int ReviewCount { get; set; }
+        public string? ContactPhone { get; set; }
+        public string? WebsiteUrl { get; set; }
         public string? PrimaryImageUrl { get; set; }
         public DateTime CreatedAt { get; set; }
     }
