@@ -2,6 +2,7 @@
 using SmartVenue.Business.Entities.BookingEntities;
 using SmartVenue.Business.Entities.Identity;
 using SmartVenue.Business.Entities.Venues;
+using SmartVenue.Business.Enums;
 using System;
 using System.Collections.Generic;
 using System.Text;

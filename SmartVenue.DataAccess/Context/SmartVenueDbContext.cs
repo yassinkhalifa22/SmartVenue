@@ -55,6 +55,8 @@ namespace SmartVenue.DataAccess.Context
         public DbSet<Notification> Notifications => Set<Notification>();
 
         // ---- V2 ----
+        public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+
         public DbSet<VenueOperatingHour> VenueOperatingHours => Set<VenueOperatingHour>();
         public DbSet<VenueExternalBookingLink> VenueExternalBookingLinks => Set<VenueExternalBookingLink>();
         public DbSet<VenuePartnership> VenuePartnerships => Set<VenuePartnership>();
@@ -73,7 +75,6 @@ namespace SmartVenue.DataAccess.Context
         public DbSet<SupportAttachment> SupportAttachments => Set<SupportAttachment>();
         public DbSet<SupportContactChannel> SupportContactChannels => Set<SupportContactChannel>();
 
-        public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
         public DbSet<PlatformSetting> PlatformSettings => Set<PlatformSetting>();
 
         protected override void OnModelCreating(ModelBuilder builder)

@@ -1,5 +1,6 @@
 ﻿using SmartVenue.Business.Common;
 using SmartVenue.Business.Entities.Identity;
+using SmartVenue.Business.Enums;
 using System;
 using System.Collections.Generic;
 using System.Text;

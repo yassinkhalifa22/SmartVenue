@@ -3,6 +3,7 @@ using SmartVenue.Business.Entities.Identity;
 using SmartVenue.Business.Entities.Venues;
 using SmartVenue.Business.Enums;
 using SmartVenue.Business.Entities.Ticketing;
+using SmartVenue.Business.Entities.Payments;
 
 namespace SmartVenue.Business.Entities.BookingEntities
 {
@@ -42,5 +43,6 @@ namespace SmartVenue.Business.Entities.BookingEntities
         public ICollection<BookingStatusHistory> StatusHistory { get; set; } = new List<BookingStatusHistory>();
         public QrTicket? QrTicket { get; set; }
         public ICollection<Visit> Visits { get; set; } = new List<Visit>();
-        public ICollection<PaymentTransaction> Payments { get; set; } = new
+        public ICollection<PaymentTransaction> Payments { get; set; } = new List<PaymentTransaction>();
+    }
 }

@@ -13,9 +13,7 @@ using System.Text;
 
 namespace SmartVenue.Business.Services.Administration
 {
-    internal class UserManagementService
-    {
-    }
+    
     public sealed class UserManagementService : IUserManagementService
     {
         private const int MaxPageSize = 100;
