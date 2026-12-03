@@ -1,5 +1,4 @@
-﻿
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using SmartVenue.Business.Entities.Ticketing;
 
@@ -15,10 +14,11 @@ namespace SmartVenue.DataAccess.Configurations.Ticketing
                 .HasForeignKey(x => x.QrTicketId)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            // Booking relationship
+            // Booking relationship (V2: optional - subscription visits have no booking)
             b.HasOne(x => x.Booking)
                 .WithMany(x => x.Visits)
                 .HasForeignKey(x => x.BookingId)
+                .IsRequired(false)
                 .OnDelete(DeleteBehavior.Restrict);
 
             // Venue relationship
@@ -27,10 +27,18 @@ namespace SmartVenue.DataAccess.Configurations.Ticketing
                 .HasForeignKey(x => x.VenueId)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            // Session occurrence relationship
+            // Session occurrence relationship (V2: optional)
             b.HasOne(x => x.SessionOccurrence)
                 .WithMany(o => o.Visits)
                 .HasForeignKey(x => x.SessionOccurrenceId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Subscription relationship (V2)
+            b.HasOne(x => x.CustomerSubscription)
+                .WithMany(s => s.Visits)
+                .HasForeignKey(x => x.CustomerSubscriptionId)
+                .IsRequired(false)
                 .OnDelete(DeleteBehavior.Restrict);
 
             // Employee who performed check-in
@@ -45,15 +53,19 @@ namespace SmartVenue.DataAccess.Configurations.Ticketing
                 .HasForeignKey(x => x.CheckedOutByEmployeeId)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            // At most one open visit per booking.
+            // At most one open visit per ticket (V2: was per booking in V1; a subscription ticket has no booking).
             // VisitStatus.InProgress = 0.
-            b.HasIndex(x => x.BookingId)
+            b.HasIndex(x => x.QrTicketId)
                 .IsUnique()
-                .HasDatabaseName("UX_Visit_OneOpenPerBooking")
+                .HasDatabaseName("UX_Visit_OneOpenPerTicket")
                 .HasFilter("[Status] = 0");
 
             // Index for venue occupancy queries.
             b.HasIndex(x => new { x.VenueId, x.Status });
+
+            // A visit comes from a booking or from a subscription.
+            b.ToTable(t => t.HasCheckConstraint("CK_Visit_HasSource",
+                "[BookingId] IS NOT NULL OR [CustomerSubscriptionId] IS NOT NULL"));
         }
     }
 }

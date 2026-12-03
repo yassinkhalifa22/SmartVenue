@@ -25,9 +25,16 @@ namespace SmartVenue.DataAccess.Configurations.Venues
                 .IsRequired()
                 .HasMaxLength(100);
 
+            // ---- V2 ----
+            builder.Property(v => v.ContactPhone).HasMaxLength(30);
+            builder.Property(v => v.WebsiteUrl).HasMaxLength(500);
+            builder.Property(v => v.AverageRating).HasPrecision(3, 2);
+
+            // V2: OwnerId is nullable (non-contracted venues have no owner on the platform).
             builder.HasOne(v => v.Owner)
                 .WithMany()
                 .HasForeignKey(v => v.OwnerId)
+                .IsRequired(false)
                 .OnDelete(DeleteBehavior.Restrict);
 
             builder.HasOne(v => v.Policy)
@@ -54,6 +61,8 @@ namespace SmartVenue.DataAccess.Configurations.Venues
                 .WithOne(o => o.Venue)
                 .HasForeignKey(o => o.VenueId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            builder.HasIndex(v => new { v.City, v.Status });
         }
     }
 }
