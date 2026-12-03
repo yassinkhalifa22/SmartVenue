@@ -12,8 +12,8 @@ using SmartVenue.DataAccess.Context;
 namespace SmartVenue.DataAccess.Migrations
 {
     [DbContext(typeof(SmartVenueDbContext))]
-    [Migration("20261203130707_Initial_DB_V2")]
-    partial class Initial_DB_V2
+    [Migration("20261203160015_initial_DB_V2")]
+    partial class initial_DB_V2
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
