@@ -6,6 +6,7 @@ using SmartVenue.Business.Constants;
 using SmartVenue.Business.Entities.Identity;
 using SmartVenue.Business.Interfaces;
 using SmartVenue.Business.Interfaces.Venues;
+using SmartVenue.Business.Interfaces.Administration;
 using SmartVenue.Business.Interfaces.Identity;
 using SmartVenue.Business.Interfaces.Notifications;
 using SmartVenue.Business.Interfaces.Booking;
@@ -13,6 +14,7 @@ using SmartVenue.Business.Interfaces.QrTickets;
 using SmartVenue.Business.Interfaces.Visits;
 
 using SmartVenue.Business.Services.Identity;
+using SmartVenue.Business.Services.Administration;
 using SmartVenue.Business.Services.Venues;
 using SmartVenue.Business.Services.Ticketing;
 using SmartVenue.Business.Services.Notifications;
@@ -71,6 +73,11 @@ namespace SmartVenue.Web
             builder.Services.AddScoped<IVenueOnboardingService, VenueOnboardingService>();
             builder.Services.AddVenueServices();
             builder.Services.AddScoped<IPlatformDashboardService, PlatformDashboardService>();
+
+            // ---- Administration (V2 / Member 5) ----
+            builder.Services.AddScoped<IAuditService, AuditService>();
+            builder.Services.AddScoped<IUserManagementService, UserManagementService>();
+            builder.Services.AddScoped<IPlatformAdminService, PlatformAdminService>();
 
             builder.Services.AddScoped<INotificationService, NotificationService>();
 
