@@ -8,6 +8,7 @@ namespace SmartVenue.Business.Enums
     public enum EntryMethod
     {
         QrScan = 0,
-        Manual = 1
+        Manual = 1,
+        WalkIn = 2
     }
 }

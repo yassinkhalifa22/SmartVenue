@@ -9,6 +9,9 @@ namespace SmartVenue.Business.Enums
     {
         General = 0,
         BookingConfirmed = 1,
-        BookingCancelled = 2
+        BookingCancelled = 2,
+        WaitingListOffer = 3,   // V2
+        PaymentConfirmed = 4,   // V2
+        SupportReply = 5        // V2
     }
 }
