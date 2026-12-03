@@ -3,11 +3,17 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using SmartVenue.Business.Common;
+using SmartVenue.Business.Entities.Administration;
 using SmartVenue.Business.Entities.BookingEntities;
 using SmartVenue.Business.Entities.Identity;
 using SmartVenue.Business.Entities.Notifications;
+using SmartVenue.Business.Entities.Payments;
+using SmartVenue.Business.Entities.Reviews;
+using SmartVenue.Business.Entities.Subscriptions;
+using SmartVenue.Business.Entities.Support;
 using SmartVenue.Business.Entities.Ticketing;
 using SmartVenue.Business.Entities.Venues;
+using SmartVenue.Business.Entities.WaitingList;
 using SmartVenue.Business.Interfaces;
 
 namespace SmartVenue.DataAccess.Context
@@ -48,6 +54,28 @@ namespace SmartVenue.DataAccess.Context
 
         public DbSet<Notification> Notifications => Set<Notification>();
 
+        // ---- V2 ----
+        public DbSet<VenueOperatingHour> VenueOperatingHours => Set<VenueOperatingHour>();
+        public DbSet<VenueExternalBookingLink> VenueExternalBookingLinks => Set<VenueExternalBookingLink>();
+        public DbSet<VenuePartnership> VenuePartnerships => Set<VenuePartnership>();
+
+        public DbSet<SubscriptionPlan> SubscriptionPlans => Set<SubscriptionPlan>();
+        public DbSet<CustomerSubscription> CustomerSubscriptions => Set<CustomerSubscription>();
+        public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
+
+        public DbSet<OccupancyAdjustment> OccupancyAdjustments => Set<OccupancyAdjustment>();
+
+        public DbSet<WaitingListEntry> WaitingListEntries => Set<WaitingListEntry>();
+        public DbSet<Review> Reviews => Set<Review>();
+        public DbSet<ReviewReport> ReviewReports => Set<ReviewReport>();
+        public DbSet<SupportTicket> SupportTickets => Set<SupportTicket>();
+        public DbSet<SupportMessage> SupportMessages => Set<SupportMessage>();
+        public DbSet<SupportAttachment> SupportAttachments => Set<SupportAttachment>();
+        public DbSet<SupportContactChannel> SupportContactChannels => Set<SupportContactChannel>();
+
+        public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+        public DbSet<PlatformSetting> PlatformSettings => Set<PlatformSetting>();
+
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
@@ -85,6 +113,11 @@ namespace SmartVenue.DataAccess.Context
 
         private void ApplyAuditInfo()
         {
+            // AuditLog is append-only: refuse any update or delete issued through the change tracker.
+            if (ChangeTracker.Entries<AuditLog>().Any(e =>
+                    e.State == EntityState.Modified || e.State == EntityState.Deleted))
+                throw new InvalidOperationException("AuditLog is append-only and cannot be modified or deleted.");
+
             var now = DateTime.UtcNow;
             var userId = _currentUser?.UserId;
 
