@@ -5,6 +5,7 @@ using SmartVenue.Business.DTOs.Venue;
 using SmartVenue.Business.Entities.Identity;
 using SmartVenue.Business.Enums;
 using SmartVenue.Business.Interfaces;
+using SmartVenue.Business.Interfaces.Administration;
 using SmartVenue.Business.Interfaces.Identity;
 using SmartVenue.Business.Interfaces.Venues;
 using System;
@@ -51,15 +52,18 @@ namespace SmartVenue.Business.Services.Identity
         private readonly IAppDbContext _db;
         private readonly IVenueManagementService _venues;   // Member 1
         private readonly IIdentityService _identity;
+        private readonly IAuditService _audit;                // V2
 
         public VenueOnboardingService(
             IAppDbContext db,
             IVenueManagementService venues,
-            IIdentityService identity)
+            IIdentityService identity,
+            IAuditService audit)
         {
             _db = db;
             _venues = venues;
             _identity = identity;
+            _audit = audit;
         }
 
         public async Task<VenueJoinRequestResultDto> SubmitVenueJoinRequestAsync(
@@ -152,9 +156,29 @@ namespace SmartVenue.Business.Services.Identity
             if (string.IsNullOrWhiteSpace(note))
                 return VenueJoinRequestResultDto.Failure("A reason is required to reject a request.");
 
+            var before = await _db.VenueJoinRequests.AsNoTracking()
+                .Where(r => r.Id == requestId)
+                .Select(r => (VenueJoinRequestStatus?)r.Status)
+                .FirstOrDefaultAsync(ct);
+
+            // The claim and its audit row commit together.
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+
             var claimed = await ClaimAsync(requestId, reviewerId, VenueJoinRequestStatus.Rejected, note.Trim(), ct);
             if (!claimed)
-                return await NotOpenFailureAsync(requestId, ct);
+                return await NotOpenFailureAsync(requestId, ct);   // tx disposed => rolled back
+
+            await _audit.CreateAuditLogAsync(new CreateAuditLogDto
+            {
+                ActorUserId = reviewerId,
+                Action = AuditActions.JoinRequestRejected,
+                EntityType = nameof(VenueJoinRequest),
+                EntityId = requestId.ToString(),
+                OldValues = new { Status = before },
+                NewValues = new { Status = VenueJoinRequestStatus.Rejected, Note = note.Trim() }
+            }, ct);
+
+            await tx.CommitAsync(ct);
 
             return VenueJoinRequestResultDto.Success(await GetVenueJoinRequestByIdAsync(requestId, ct));
         }
@@ -197,6 +221,23 @@ namespace SmartVenue.Business.Services.Identity
             await _db.VenueJoinRequests
                 .Where(r => r.Id == requestId)
                 .ExecuteUpdateAsync(s => s.SetProperty(r => r.CreatedVenueId, (int?)venue.Id), ct);
+
+            await _audit.CreateAuditLogAsync(new CreateAuditLogDto
+            {
+                ActorUserId = reviewerId,
+                Action = AuditActions.JoinRequestApproved,
+                EntityType = nameof(VenueJoinRequest),
+                EntityId = requestId.ToString(),
+                VenueId = venue.Id,
+                OldValues = new { Status = request.Status },
+                NewValues = new
+                {
+                    Status = VenueJoinRequestStatus.Approved,
+                    VenueId = venue.Id,
+                    OwnerUserId = request.RequesterId,
+                    Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim()
+                }
+            }, ct);
 
             await tx.CommitAsync(ct);
 
