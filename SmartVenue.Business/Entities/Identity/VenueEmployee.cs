@@ -12,5 +12,7 @@ namespace SmartVenue.Business.Entities.Identity
         public Venue Venue { get; set; } = null!;
 
         public bool IsActive { get; set; } = true;
+        public bool CanScanTickets { get; set; } = true;
+        public bool CanAdjustOccupancy { get; set; }
     }
 }

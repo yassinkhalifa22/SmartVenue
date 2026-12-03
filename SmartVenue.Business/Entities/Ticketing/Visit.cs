@@ -2,6 +2,7 @@
 using SmartVenue.Business.Common;
 using SmartVenue.Business.Entities.BookingEntities;
 using SmartVenue.Business.Entities.Identity;
+using SmartVenue.Business.Entities.Subscriptions;
 using SmartVenue.Business.Entities.Venues;
 using SmartVenue.Business.Enums;
 
@@ -12,14 +13,19 @@ namespace SmartVenue.Business.Entities.Ticketing
         public int QrTicketId { get; set; }
         public QrTicket QrTicket { get; set; } = null!;
 
-        public int BookingId { get; set; }
-        public Booking Booking { get; set; } = null!;
+        // V2: null for subscription visits (no booking, no specific session).
+        public int? BookingId { get; set; }
+        public Booking? Booking { get; set; }
 
         public int VenueId { get; set; }
         public Venue Venue { get; set; } = null!;
 
-        public int SessionOccurrenceId { get; set; }
-        public SessionOccurrence SessionOccurrence { get; set; } = null!;
+        public int? SessionOccurrenceId { get; set; }
+        public SessionOccurrence? SessionOccurrence { get; set; }
+
+        // V2
+        public int? CustomerSubscriptionId { get; set; }
+        public CustomerSubscription? CustomerSubscription { get; set; }
 
         public int PartySize { get; set; }
 
