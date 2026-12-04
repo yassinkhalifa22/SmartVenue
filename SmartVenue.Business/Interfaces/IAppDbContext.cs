@@ -1,11 +1,17 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using SmartVenue.Business.Entities.Administration;
 using SmartVenue.Business.Entities.BookingEntities;
 using SmartVenue.Business.Entities.Identity;
 using SmartVenue.Business.Entities.Notifications;
+using SmartVenue.Business.Entities.Payments;
+using SmartVenue.Business.Entities.Reviews;
+using SmartVenue.Business.Entities.Subscriptions;
+using SmartVenue.Business.Entities.Support;
 using SmartVenue.Business.Entities.Ticketing;
 using SmartVenue.Business.Entities.Venues;
+using SmartVenue.Business.Entities.WaitingList;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -38,6 +44,28 @@ namespace SmartVenue.Business.Interfaces
         DbSet<VenueEmployee> VenueEmployees { get; }
 
         DbSet<Notification> Notifications { get; }
+
+        // ---- V2 ----
+        DbSet<VenueOperatingHour> VenueOperatingHours { get; }
+        DbSet<VenueExternalBookingLink> VenueExternalBookingLinks { get; }
+        DbSet<VenuePartnership> VenuePartnerships { get; }
+
+        DbSet<SubscriptionPlan> SubscriptionPlans { get; }
+        DbSet<CustomerSubscription> CustomerSubscriptions { get; }
+        DbSet<PaymentTransaction> PaymentTransactions { get; }
+
+        DbSet<OccupancyAdjustment> OccupancyAdjustments { get; }
+
+        DbSet<WaitingListEntry> WaitingListEntries { get; }
+        DbSet<Review> Reviews { get; }
+        DbSet<ReviewReport> ReviewReports { get; }
+        DbSet<SupportTicket> SupportTickets { get; }
+        DbSet<SupportMessage> SupportMessages { get; }
+        DbSet<SupportAttachment> SupportAttachments { get; }
+        DbSet<SupportContactChannel> SupportContactChannels { get; }
+
+        DbSet<AuditLog> AuditLogs { get; }
+        DbSet<PlatformSetting> PlatformSettings { get; }
 
         Task<int> SaveChangesAsync(
             CancellationToken cancellationToken = default);

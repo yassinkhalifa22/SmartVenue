@@ -155,6 +155,95 @@ namespace SmartVenue.DataAccess.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("SmartVenue.Business.Entities.Administration.AuditLog", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int?>("ActorUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("EntityId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("EntityType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(45)
+                        .HasColumnType("nvarchar(45)");
+
+                    b.Property<string>("NewValues")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("OldValues")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("VenueId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Action");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("ActorUserId", "CreatedAt");
+
+                    b.HasIndex("EntityType", "EntityId");
+
+                    b.HasIndex("VenueId", "CreatedAt");
+
+                    b.ToTable("AuditLogs");
+                });
+
+            modelBuilder.Entity("SmartVenue.Business.Entities.Administration.PlatformSetting", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("ValueType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.HasKey("Key");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.ToTable("PlatformSettings");
+                });
+
             modelBuilder.Entity("SmartVenue.Business.Entities.BookingEntities.Booking", b =>
                 {
                     b.Property<int>("Id")
@@ -176,7 +265,7 @@ namespace SmartVenue.DataAccess.Migrations
                     b.Property<int?>("CreatedBy")
                         .HasColumnType("int");
 
-                    b.Property<int>("CustomerId")
+                    b.Property<int?>("CustomerId")
                         .HasColumnType("int");
 
                     b.Property<DateTime?>("HoldExpiresAt")
@@ -189,6 +278,9 @@ namespace SmartVenue.DataAccess.Migrations
                         .HasColumnType("rowversion");
 
                     b.Property<int>("SessionOccurrenceId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Source")
                         .HasColumnType("int");
 
                     b.Property<int>("Status")
@@ -213,6 +305,14 @@ namespace SmartVenue.DataAccess.Migrations
                     b.Property<int>("VenueOfferingId")
                         .HasColumnType("int");
 
+                    b.Property<string>("WalkInName")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("WalkInPhone")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CustomerId");
@@ -223,7 +323,10 @@ namespace SmartVenue.DataAccess.Migrations
 
                     b.HasIndex("VenueOfferingId");
 
-                    b.ToTable("Bookings");
+                    b.ToTable("Bookings", t =>
+                        {
+                            t.HasCheckConstraint("CK_Booking_CustomerOrWalkIn", "[CustomerId] IS NOT NULL OR [Source] = 1");
+                        });
                 });
 
             modelBuilder.Entity("SmartVenue.Business.Entities.BookingEntities.BookingItem", b =>
@@ -414,6 +517,12 @@ namespace SmartVenue.DataAccess.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<bool>("CanAdjustOccupancy")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("CanScanTickets")
+                        .HasColumnType("bit");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -582,6 +691,618 @@ namespace SmartVenue.DataAccess.Migrations
                     b.ToTable("Notifications");
                 });
 
+            modelBuilder.Entity("SmartVenue.Business.Entities.Payments.PaymentTransaction", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int?>("BookingId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ConfirmedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
+
+                    b.Property<int?>("CustomerId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CustomerSubscriptionId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ExternalReference")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("Method")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("PaidAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("PaymentCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int>("VenueId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookingId");
+
+                    b.HasIndex("ConfirmedByUserId");
+
+                    b.HasIndex("CustomerId");
+
+                    b.HasIndex("CustomerSubscriptionId");
+
+                    b.HasIndex("PaymentCode")
+                        .IsUnique();
+
+                    b.HasIndex("VenueId", "Status", "PaidAt");
+
+                    b.ToTable("PaymentTransactions", t =>
+                        {
+                            t.HasCheckConstraint("CK_Payment_OneTarget", "([BookingId] IS NOT NULL AND [CustomerSubscriptionId] IS NULL) OR ([BookingId] IS NULL AND [CustomerSubscriptionId] IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("SmartVenue.Business.Entities.Reviews.Review", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CustomerId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ModeratedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Rating")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int>("VenueId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("VisitId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ModeratedByUserId");
+
+                    b.HasIndex("VisitId")
+                        .IsUnique();
+
+                    b.HasIndex("CustomerId", "VenueId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Review_OneActivePerCustomerVenue")
+                        .HasFilter("[Status] <> 2");
+
+                    b.HasIndex("VenueId", "Status");
+
+                    b.ToTable("Reviews", t =>
+                        {
+                            t.HasCheckConstraint("CK_Review_Rating", "[Rating] >= 1 AND [Rating] <= 5");
+                        });
+                });
+
+            modelBuilder.Entity("SmartVenue.Business.Entities.Reviews.ReviewReport", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Details")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("ReporterId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ResolutionNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("ResolvedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("ResolvedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ReviewId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReporterId");
+
+                    b.HasIndex("ResolvedByUserId");
+
+                    b.HasIndex("Status");
+
+                    b.HasIndex("ReviewId", "ReporterId")
+                        .IsUnique();
+
+                    b.ToTable("ReviewReports");
+                });
+
+            modelBuilder.Entity("SmartVenue.Business.Entities.Subscriptions.CustomerSubscription", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("CancelledAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CustomerId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("ExpiresAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("PlanId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("PricePaid")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int?>("RemainingUses")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime?>("StartsAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int>("VenueId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlanId");
+
+                    b.HasIndex("VenueId");
+
+                    b.HasIndex("CustomerId", "VenueId", "Status");
+
+                    b.ToTable("CustomerSubscriptions");
+                });
+
+            modelBuilder.Entity("SmartVenue.Business.Entities.Subscriptions.SubscriptionPlan", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int?>("DurationDays")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("PlanType")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int?>("TotalUses")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int>("VenueId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("VenueOfferingId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VenueOfferingId");
+
+                    b.HasIndex("VenueId", "IsActive");
+
+                    b.ToTable("SubscriptionPlans", t =>
+                        {
+                            t.HasCheckConstraint("CK_SubscriptionPlan_Price", "[Price] >= 0");
+
+                            t.HasCheckConstraint("CK_SubscriptionPlan_TypeFields", "([PlanType] = 0 AND [DurationDays] IS NOT NULL AND [DurationDays] > 0) OR ([PlanType] = 1 AND [TotalUses] IS NOT NULL AND [TotalUses] > 0)");
+                        });
+                });
+
+            modelBuilder.Entity("SmartVenue.Business.Entities.Support.SupportAttachment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<int?>("MessageId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StoragePath")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("TicketId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UploadedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MessageId");
+
+                    b.HasIndex("TicketId");
+
+                    b.HasIndex("UploadedByUserId");
+
+                    b.ToTable("SupportAttachments");
+                });
+
+            modelBuilder.Entity("SmartVenue.Business.Entities.Support.SupportContactChannel", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ChannelType")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Purpose")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int?>("VenueId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VenueId", "IsActive");
+
+                    b.ToTable("SupportContactChannels");
+                });
+
+            modelBuilder.Entity("SmartVenue.Business.Entities.Support.SupportMessage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SenderUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TicketId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SenderUserId");
+
+                    b.HasIndex("TicketId", "CreatedAt");
+
+                    b.ToTable("SupportMessages");
+                });
+
+            modelBuilder.Entity("SmartVenue.Business.Entities.Support.SupportTicket", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("AssignedToUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("RelatedBookingId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("ResolvedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("RoutedTo")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("TicketCode")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int>("VenueId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssignedToUserId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("RelatedBookingId");
+
+                    b.HasIndex("TicketCode")
+                        .IsUnique();
+
+                    b.HasIndex("RoutedTo", "Status");
+
+                    b.HasIndex("VenueId", "Status");
+
+                    b.ToTable("SupportTickets");
+                });
+
+            modelBuilder.Entity("SmartVenue.Business.Entities.Ticketing.OccupancyAdjustment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AdjustedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Delta")
+                        .HasColumnType("int");
+
+                    b.Property<int>("NewCount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PreviousCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int>("VenueId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("VisitId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AdjustedByUserId");
+
+                    b.HasIndex("VisitId");
+
+                    b.HasIndex("VenueId", "CreatedAt");
+
+                    b.ToTable("OccupancyAdjustments");
+                });
+
             modelBuilder.Entity("SmartVenue.Business.Entities.Ticketing.OccupancyRecord", b =>
                 {
                     b.Property<int>("Id")
@@ -634,13 +1355,16 @@ namespace SmartVenue.DataAccess.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<int>("BookingId")
+                    b.Property<int?>("BookingId")
                         .HasColumnType("int");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
                     b.Property<int?>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CustomerSubscriptionId")
                         .HasColumnType("int");
 
                     b.Property<DateTime?>("ExpiresAt")
@@ -657,21 +1381,37 @@ namespace SmartVenue.DataAccess.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
+                    b.Property<int>("TicketType")
+                        .HasColumnType("int");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
 
                     b.Property<int?>("UpdatedBy")
                         .HasColumnType("int");
 
+                    b.Property<int>("VenueId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("BookingId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[BookingId] IS NOT NULL");
+
+                    b.HasIndex("CustomerSubscriptionId")
+                        .IsUnique()
+                        .HasFilter("[CustomerSubscriptionId] IS NOT NULL");
 
                     b.HasIndex("TicketCodeHash")
                         .IsUnique();
 
-                    b.ToTable("QrTickets");
+                    b.HasIndex("VenueId");
+
+                    b.ToTable("QrTickets", t =>
+                        {
+                            t.HasCheckConstraint("CK_QrTicket_OneSource", "([TicketType] = 1 AND [CustomerSubscriptionId] IS NOT NULL AND [BookingId] IS NULL) OR ([TicketType] <> 1 AND [BookingId] IS NOT NULL AND [CustomerSubscriptionId] IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("SmartVenue.Business.Entities.Ticketing.Visit", b =>
@@ -682,7 +1422,7 @@ namespace SmartVenue.DataAccess.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<int>("BookingId")
+                    b.Property<int?>("BookingId")
                         .HasColumnType("int");
 
                     b.Property<DateTime>("CheckInAt")
@@ -703,6 +1443,9 @@ namespace SmartVenue.DataAccess.Migrations
                     b.Property<int?>("CreatedBy")
                         .HasColumnType("int");
 
+                    b.Property<int?>("CustomerSubscriptionId")
+                        .HasColumnType("int");
+
                     b.Property<int>("EntryMethod")
                         .HasColumnType("int");
 
@@ -715,7 +1458,7 @@ namespace SmartVenue.DataAccess.Migrations
                     b.Property<int>("QrTicketId")
                         .HasColumnType("int");
 
-                    b.Property<int>("SessionOccurrenceId")
+                    b.Property<int?>("SessionOccurrenceId")
                         .HasColumnType("int");
 
                     b.Property<int>("Status")
@@ -732,22 +1475,27 @@ namespace SmartVenue.DataAccess.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("BookingId")
-                        .IsUnique()
-                        .HasDatabaseName("UX_Visit_OneOpenPerBooking")
-                        .HasFilter("[Status] = 0");
+                    b.HasIndex("BookingId");
 
                     b.HasIndex("CheckedInByEmployeeId");
 
                     b.HasIndex("CheckedOutByEmployeeId");
 
-                    b.HasIndex("QrTicketId");
+                    b.HasIndex("CustomerSubscriptionId");
+
+                    b.HasIndex("QrTicketId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Visit_OneOpenPerTicket")
+                        .HasFilter("[Status] = 0");
 
                     b.HasIndex("SessionOccurrenceId");
 
                     b.HasIndex("VenueId", "Status");
 
-                    b.ToTable("Visits");
+                    b.ToTable("Visits", t =>
+                        {
+                            t.HasCheckConstraint("CK_Visit_HasSource", "[BookingId] IS NOT NULL OR [CustomerSubscriptionId] IS NOT NULL");
+                        });
                 });
 
             modelBuilder.Entity("SmartVenue.Business.Entities.Venues.SessionOccurrence", b =>
@@ -865,10 +1613,18 @@ namespace SmartVenue.DataAccess.Migrations
                     b.Property<int?>("ApplicationUserId")
                         .HasColumnType("int");
 
+                    b.Property<decimal>("AverageRating")
+                        .HasPrecision(3, 2)
+                        .HasColumnType("decimal(3,2)");
+
                     b.Property<string>("City")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ContactPhone")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
@@ -888,7 +1644,10 @@ namespace SmartVenue.DataAccess.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
-                    b.Property<int>("OwnerId")
+                    b.Property<int?>("OwnerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ReviewCount")
                         .HasColumnType("int");
 
                     b.Property<int>("Status")
@@ -906,13 +1665,72 @@ namespace SmartVenue.DataAccess.Migrations
                     b.Property<int>("VenueType")
                         .HasColumnType("int");
 
+                    b.Property<string>("WebsiteUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ApplicationUserId");
 
                     b.HasIndex("OwnerId");
 
+                    b.HasIndex("City", "Status");
+
                     b.ToTable("Venues");
+                });
+
+            modelBuilder.Entity("SmartVenue.Business.Entities.Venues.VenueExternalBookingLink", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsVerified")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Label")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("VenueId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("VerifiedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("VerifiedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VerifiedByUserId");
+
+                    b.HasIndex("VenueId", "IsActive");
+
+                    b.ToTable("VenueExternalBookingLinks");
                 });
 
             modelBuilder.Entity("SmartVenue.Business.Entities.Venues.VenueImage", b =>
@@ -1002,10 +1820,116 @@ namespace SmartVenue.DataAccess.Migrations
                     b.ToTable("VenueOfferings");
                 });
 
+            modelBuilder.Entity("SmartVenue.Business.Entities.Venues.VenueOperatingHour", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<TimeOnly>("CloseTime")
+                        .HasColumnType("time");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DayOfWeek")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsClosed")
+                        .HasColumnType("bit");
+
+                    b.Property<TimeOnly>("OpenTime")
+                        .HasColumnType("time");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int>("VenueId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VenueId", "DayOfWeek")
+                        .IsUnique();
+
+                    b.ToTable("VenueOperatingHours");
+                });
+
+            modelBuilder.Entity("SmartVenue.Business.Entities.Venues.VenuePartnership", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateOnly?>("AgreementEndDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("AgreementStartDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("CommissionPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ManagedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<decimal>("ServiceFee")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int>("VenueId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ManagedByUserId");
+
+                    b.HasIndex("VenueId")
+                        .IsUnique();
+
+                    b.ToTable("VenuePartnerships", t =>
+                        {
+                            t.HasCheckConstraint("CK_VenuePartnership_Commission", "[CommissionPercent] >= 0 AND [CommissionPercent] <= 100");
+                        });
+                });
+
             modelBuilder.Entity("SmartVenue.Business.Entities.Venues.VenuePolicy", b =>
                 {
                     b.Property<int>("VenueId")
                         .HasColumnType("int");
+
+                    b.Property<bool>("AllowReviews")
+                        .HasColumnType("bit");
 
                     b.Property<int>("CancellationCutoffMinutes")
                         .HasColumnType("int");
@@ -1016,16 +1940,28 @@ namespace SmartVenue.DataAccess.Migrations
                     b.Property<int?>("CreatedBy")
                         .HasColumnType("int");
 
+                    b.Property<int>("HoldMinutes")
+                        .HasColumnType("int");
+
                     b.Property<int>("Id")
                         .HasColumnType("int");
 
                     b.Property<int>("MaxPartySize")
                         .HasColumnType("int");
 
+                    b.Property<bool>("RequiresPayment")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("ShowPublicOccupancy")
+                        .HasColumnType("bit");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
 
                     b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int>("WaitingListOfferMinutes")
                         .HasColumnType("int");
 
                     b.HasKey("VenueId");
@@ -1088,6 +2024,77 @@ namespace SmartVenue.DataAccess.Migrations
                     b.ToTable("VenueSessions");
                 });
 
+            modelBuilder.Entity("SmartVenue.Business.Entities.WaitingList.WaitingListEntry", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CustomerId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("HeldBookingId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("NotifiedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("OfferExpiresAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("PartySize")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("SessionOccurrenceId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int>("VenueId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId");
+
+                    b.HasIndex("HeldBookingId");
+
+                    b.HasIndex("VenueId");
+
+                    b.HasIndex("SessionOccurrenceId", "CustomerId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_WaitingList_OneActivePerCustomer")
+                        .HasFilter("[Status] IN (0, 1)");
+
+                    b.HasIndex("SessionOccurrenceId", "Status", "CreatedAt");
+
+                    b.ToTable("WaitingListEntries", t =>
+                        {
+                            t.HasCheckConstraint("CK_WaitingList_PartySize", "[PartySize] > 0");
+                        });
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<int>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole<int>", null)
@@ -1139,13 +2146,33 @@ namespace SmartVenue.DataAccess.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("SmartVenue.Business.Entities.Administration.AuditLog", b =>
+                {
+                    b.HasOne("SmartVenue.Business.Entities.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SmartVenue.Business.Entities.Venues.Venue", null)
+                        .WithMany()
+                        .HasForeignKey("VenueId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("SmartVenue.Business.Entities.Administration.PlatformSetting", b =>
+                {
+                    b.HasOne("SmartVenue.Business.Entities.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("SmartVenue.Business.Entities.BookingEntities.Booking", b =>
                 {
                     b.HasOne("SmartVenue.Business.Entities.Identity.ApplicationUser", "Customer")
                         .WithMany("Bookings")
                         .HasForeignKey("CustomerId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("SmartVenue.Business.Entities.Venues.SessionOccurrence", "SessionOccurrence")
                         .WithMany("Bookings")
@@ -1252,6 +2279,248 @@ namespace SmartVenue.DataAccess.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("SmartVenue.Business.Entities.Payments.PaymentTransaction", b =>
+                {
+                    b.HasOne("SmartVenue.Business.Entities.BookingEntities.Booking", "Booking")
+                        .WithMany("Payments")
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SmartVenue.Business.Entities.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ConfirmedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SmartVenue.Business.Entities.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SmartVenue.Business.Entities.Subscriptions.CustomerSubscription", "CustomerSubscription")
+                        .WithMany("Payments")
+                        .HasForeignKey("CustomerSubscriptionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SmartVenue.Business.Entities.Venues.Venue", "Venue")
+                        .WithMany()
+                        .HasForeignKey("VenueId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Booking");
+
+                    b.Navigation("CustomerSubscription");
+
+                    b.Navigation("Venue");
+                });
+
+            modelBuilder.Entity("SmartVenue.Business.Entities.Reviews.Review", b =>
+                {
+                    b.HasOne("SmartVenue.Business.Entities.Identity.ApplicationUser", "Customer")
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SmartVenue.Business.Entities.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ModeratedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SmartVenue.Business.Entities.Venues.Venue", "Venue")
+                        .WithMany()
+                        .HasForeignKey("VenueId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SmartVenue.Business.Entities.Ticketing.Visit", "Visit")
+                        .WithMany()
+                        .HasForeignKey("VisitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Customer");
+
+                    b.Navigation("Venue");
+
+                    b.Navigation("Visit");
+                });
+
+            modelBuilder.Entity("SmartVenue.Business.Entities.Reviews.ReviewReport", b =>
+                {
+                    b.HasOne("SmartVenue.Business.Entities.Identity.ApplicationUser", "Reporter")
+                        .WithMany()
+                        .HasForeignKey("ReporterId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SmartVenue.Business.Entities.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ResolvedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SmartVenue.Business.Entities.Reviews.Review", "Review")
+                        .WithMany("Reports")
+                        .HasForeignKey("ReviewId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Reporter");
+
+                    b.Navigation("Review");
+                });
+
+            modelBuilder.Entity("SmartVenue.Business.Entities.Subscriptions.CustomerSubscription", b =>
+                {
+                    b.HasOne("SmartVenue.Business.Entities.Identity.ApplicationUser", "Customer")
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SmartVenue.Business.Entities.Subscriptions.SubscriptionPlan", "Plan")
+                        .WithMany("Subscriptions")
+                        .HasForeignKey("PlanId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SmartVenue.Business.Entities.Venues.Venue", "Venue")
+                        .WithMany()
+                        .HasForeignKey("VenueId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Customer");
+
+                    b.Navigation("Plan");
+
+                    b.Navigation("Venue");
+                });
+
+            modelBuilder.Entity("SmartVenue.Business.Entities.Subscriptions.SubscriptionPlan", b =>
+                {
+                    b.HasOne("SmartVenue.Business.Entities.Venues.Venue", "Venue")
+                        .WithMany("SubscriptionPlans")
+                        .HasForeignKey("VenueId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SmartVenue.Business.Entities.Venues.VenueOffering", "VenueOffering")
+                        .WithMany()
+                        .HasForeignKey("VenueOfferingId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Venue");
+
+                    b.Navigation("VenueOffering");
+                });
+
+            modelBuilder.Entity("SmartVenue.Business.Entities.Support.SupportAttachment", b =>
+                {
+                    b.HasOne("SmartVenue.Business.Entities.Support.SupportMessage", "Message")
+                        .WithMany()
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SmartVenue.Business.Entities.Support.SupportTicket", "Ticket")
+                        .WithMany("Attachments")
+                        .HasForeignKey("TicketId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SmartVenue.Business.Entities.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UploadedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Message");
+
+                    b.Navigation("Ticket");
+                });
+
+            modelBuilder.Entity("SmartVenue.Business.Entities.Support.SupportContactChannel", b =>
+                {
+                    b.HasOne("SmartVenue.Business.Entities.Venues.Venue", "Venue")
+                        .WithMany()
+                        .HasForeignKey("VenueId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Venue");
+                });
+
+            modelBuilder.Entity("SmartVenue.Business.Entities.Support.SupportMessage", b =>
+                {
+                    b.HasOne("SmartVenue.Business.Entities.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("SenderUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SmartVenue.Business.Entities.Support.SupportTicket", "Ticket")
+                        .WithMany("Messages")
+                        .HasForeignKey("TicketId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Ticket");
+                });
+
+            modelBuilder.Entity("SmartVenue.Business.Entities.Support.SupportTicket", b =>
+                {
+                    b.HasOne("SmartVenue.Business.Entities.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("AssignedToUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SmartVenue.Business.Entities.Identity.ApplicationUser", "CreatedByUser")
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SmartVenue.Business.Entities.BookingEntities.Booking", "RelatedBooking")
+                        .WithMany()
+                        .HasForeignKey("RelatedBookingId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SmartVenue.Business.Entities.Venues.Venue", "Venue")
+                        .WithMany()
+                        .HasForeignKey("VenueId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("CreatedByUser");
+
+                    b.Navigation("RelatedBooking");
+
+                    b.Navigation("Venue");
+                });
+
+            modelBuilder.Entity("SmartVenue.Business.Entities.Ticketing.OccupancyAdjustment", b =>
+                {
+                    b.HasOne("SmartVenue.Business.Entities.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("AdjustedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SmartVenue.Business.Entities.Venues.Venue", "Venue")
+                        .WithMany()
+                        .HasForeignKey("VenueId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SmartVenue.Business.Entities.Ticketing.Visit", "Visit")
+                        .WithMany()
+                        .HasForeignKey("VisitId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Venue");
+
+                    b.Navigation("Visit");
+                });
+
             modelBuilder.Entity("SmartVenue.Business.Entities.Ticketing.OccupancyRecord", b =>
                 {
                     b.HasOne("SmartVenue.Business.Entities.Venues.Venue", "Venue")
@@ -1273,10 +2542,24 @@ namespace SmartVenue.DataAccess.Migrations
                     b.HasOne("SmartVenue.Business.Entities.BookingEntities.Booking", "Booking")
                         .WithOne("QrTicket")
                         .HasForeignKey("SmartVenue.Business.Entities.Ticketing.QrTicket", "BookingId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SmartVenue.Business.Entities.Subscriptions.CustomerSubscription", "CustomerSubscription")
+                        .WithOne("QrTicket")
+                        .HasForeignKey("SmartVenue.Business.Entities.Ticketing.QrTicket", "CustomerSubscriptionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SmartVenue.Business.Entities.Venues.Venue", "Venue")
+                        .WithMany()
+                        .HasForeignKey("VenueId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Booking");
+
+                    b.Navigation("CustomerSubscription");
+
+                    b.Navigation("Venue");
                 });
 
             modelBuilder.Entity("SmartVenue.Business.Entities.Ticketing.Visit", b =>
@@ -1284,8 +2567,7 @@ namespace SmartVenue.DataAccess.Migrations
                     b.HasOne("SmartVenue.Business.Entities.BookingEntities.Booking", "Booking")
                         .WithMany("Visits")
                         .HasForeignKey("BookingId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("SmartVenue.Business.Entities.Identity.VenueEmployee", "CheckedInByEmployee")
                         .WithMany()
@@ -1297,6 +2579,11 @@ namespace SmartVenue.DataAccess.Migrations
                         .HasForeignKey("CheckedOutByEmployeeId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("SmartVenue.Business.Entities.Subscriptions.CustomerSubscription", "CustomerSubscription")
+                        .WithMany("Visits")
+                        .HasForeignKey("CustomerSubscriptionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("SmartVenue.Business.Entities.Ticketing.QrTicket", "QrTicket")
                         .WithMany("Visits")
                         .HasForeignKey("QrTicketId")
@@ -1306,8 +2593,7 @@ namespace SmartVenue.DataAccess.Migrations
                     b.HasOne("SmartVenue.Business.Entities.Venues.SessionOccurrence", "SessionOccurrence")
                         .WithMany("Visits")
                         .HasForeignKey("SessionOccurrenceId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("SmartVenue.Business.Entities.Venues.Venue", "Venue")
                         .WithMany("Visits")
@@ -1320,6 +2606,8 @@ namespace SmartVenue.DataAccess.Migrations
                     b.Navigation("CheckedInByEmployee");
 
                     b.Navigation("CheckedOutByEmployee");
+
+                    b.Navigation("CustomerSubscription");
 
                     b.Navigation("QrTicket");
 
@@ -1368,10 +2656,25 @@ namespace SmartVenue.DataAccess.Migrations
                     b.HasOne("SmartVenue.Business.Entities.Identity.ApplicationUser", "Owner")
                         .WithMany()
                         .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Owner");
+                });
+
+            modelBuilder.Entity("SmartVenue.Business.Entities.Venues.VenueExternalBookingLink", b =>
+                {
+                    b.HasOne("SmartVenue.Business.Entities.Venues.Venue", "Venue")
+                        .WithMany("ExternalBookingLinks")
+                        .HasForeignKey("VenueId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.Navigation("Owner");
+                    b.HasOne("SmartVenue.Business.Entities.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("VerifiedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Venue");
                 });
 
             modelBuilder.Entity("SmartVenue.Business.Entities.Venues.VenueImage", b =>
@@ -1390,6 +2693,33 @@ namespace SmartVenue.DataAccess.Migrations
                     b.HasOne("SmartVenue.Business.Entities.Venues.Venue", "Venue")
                         .WithMany("Offerings")
                         .HasForeignKey("VenueId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Venue");
+                });
+
+            modelBuilder.Entity("SmartVenue.Business.Entities.Venues.VenueOperatingHour", b =>
+                {
+                    b.HasOne("SmartVenue.Business.Entities.Venues.Venue", "Venue")
+                        .WithMany("OperatingHours")
+                        .HasForeignKey("VenueId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Venue");
+                });
+
+            modelBuilder.Entity("SmartVenue.Business.Entities.Venues.VenuePartnership", b =>
+                {
+                    b.HasOne("SmartVenue.Business.Entities.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ManagedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SmartVenue.Business.Entities.Venues.Venue", "Venue")
+                        .WithOne("Partnership")
+                        .HasForeignKey("SmartVenue.Business.Entities.Venues.VenuePartnership", "VenueId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
@@ -1426,9 +2756,45 @@ namespace SmartVenue.DataAccess.Migrations
                     b.Navigation("VenueOffering");
                 });
 
+            modelBuilder.Entity("SmartVenue.Business.Entities.WaitingList.WaitingListEntry", b =>
+                {
+                    b.HasOne("SmartVenue.Business.Entities.Identity.ApplicationUser", "Customer")
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SmartVenue.Business.Entities.BookingEntities.Booking", "HeldBooking")
+                        .WithMany()
+                        .HasForeignKey("HeldBookingId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SmartVenue.Business.Entities.Venues.SessionOccurrence", "SessionOccurrence")
+                        .WithMany()
+                        .HasForeignKey("SessionOccurrenceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SmartVenue.Business.Entities.Venues.Venue", "Venue")
+                        .WithMany()
+                        .HasForeignKey("VenueId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Customer");
+
+                    b.Navigation("HeldBooking");
+
+                    b.Navigation("SessionOccurrence");
+
+                    b.Navigation("Venue");
+                });
+
             modelBuilder.Entity("SmartVenue.Business.Entities.BookingEntities.Booking", b =>
                 {
                     b.Navigation("Items");
+
+                    b.Navigation("Payments");
 
                     b.Navigation("QrTicket");
 
@@ -1448,6 +2814,32 @@ namespace SmartVenue.DataAccess.Migrations
                     b.Navigation("VenueJoinRequests");
 
                     b.Navigation("Venues");
+                });
+
+            modelBuilder.Entity("SmartVenue.Business.Entities.Reviews.Review", b =>
+                {
+                    b.Navigation("Reports");
+                });
+
+            modelBuilder.Entity("SmartVenue.Business.Entities.Subscriptions.CustomerSubscription", b =>
+                {
+                    b.Navigation("Payments");
+
+                    b.Navigation("QrTicket");
+
+                    b.Navigation("Visits");
+                });
+
+            modelBuilder.Entity("SmartVenue.Business.Entities.Subscriptions.SubscriptionPlan", b =>
+                {
+                    b.Navigation("Subscriptions");
+                });
+
+            modelBuilder.Entity("SmartVenue.Business.Entities.Support.SupportTicket", b =>
+                {
+                    b.Navigation("Attachments");
+
+                    b.Navigation("Messages");
                 });
 
             modelBuilder.Entity("SmartVenue.Business.Entities.Ticketing.QrTicket", b =>
@@ -1473,6 +2865,8 @@ namespace SmartVenue.DataAccess.Migrations
 
                     b.Navigation("Employees");
 
+                    b.Navigation("ExternalBookingLinks");
+
                     b.Navigation("Images");
 
                     b.Navigation("OccupancyRecords");
@@ -1481,9 +2875,15 @@ namespace SmartVenue.DataAccess.Migrations
 
                     b.Navigation("Offerings");
 
+                    b.Navigation("OperatingHours");
+
+                    b.Navigation("Partnership");
+
                     b.Navigation("Policy");
 
                     b.Navigation("Sessions");
+
+                    b.Navigation("SubscriptionPlans");
 
                     b.Navigation("Visits");
                 });

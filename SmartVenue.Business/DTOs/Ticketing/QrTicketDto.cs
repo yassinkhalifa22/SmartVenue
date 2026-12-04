@@ -8,7 +8,7 @@ namespace SmartVenue.Business.DTOs.Ticketing
     {
         public int Id { get; set; }
 
-        public int BookingId { get; set; }
+        public int? BookingId { get; set; }
 
         // The original token returned only when the ticket is generated.
         public string Token { get; set; } = string.Empty;

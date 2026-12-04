@@ -65,6 +65,10 @@ namespace SmartVenue.Business.Services.Ticketing
             var ticket = new QrTicket
             {
                 BookingId = booking.Id,
+                VenueId = booking.VenueId,                       // V2: required
+                TicketType = booking.Source == BookingSource.WalkIn
+                    ? TicketType.WalkIn
+                    : TicketType.Booking,                        // V2
                 TicketCodeHash = tokenHash,
                 Status = TicketStatus.Active,
                 IssuedAt = now,

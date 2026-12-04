@@ -13,5 +13,13 @@ namespace SmartVenue.Business.Entities.Venues
 
         public int CancellationCutoffMinutes { get; set; } = 60;
         public int MaxPartySize { get; set; } = 10;
+
+        // ---- V2 ----
+        /// <summary>true: booking is created Pending with HoldExpiresAt and confirmed on payment. false: confirmed immediately (V1 behaviour).</summary>
+        public bool RequiresPayment { get; set; }
+        public int HoldMinutes { get; set; } = 15;
+        public int WaitingListOfferMinutes { get; set; } = 10;
+        public bool AllowReviews { get; set; } = true;
+        public bool ShowPublicOccupancy { get; set; } = true;
     }
 }

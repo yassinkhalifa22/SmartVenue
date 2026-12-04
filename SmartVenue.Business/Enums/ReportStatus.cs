@@ -6,8 +6,8 @@ namespace SmartVenue.Business.Enums
 {
     public enum ReportStatus
     {
-        Pending = 0,
-        Resolved = 1,
-        Dismissed = 2
+        Open = 0,
+        Dismissed = 1,
+        ActionTaken = 2
     }
 }

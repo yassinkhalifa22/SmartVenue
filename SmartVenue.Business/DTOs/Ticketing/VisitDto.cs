@@ -10,9 +10,9 @@ namespace SmartVenue.Business.DTOs.Ticketing
     {
         public int Id { get; set; }
 
-        public int BookingId { get; set; }
+        public int? BookingId { get; set; }
         public int VenueId { get; set; }
-        public int SessionOccurrenceId { get; set; }
+        public int? SessionOccurrenceId { get; set; }
 
         public int PartySize { get; set; }
 

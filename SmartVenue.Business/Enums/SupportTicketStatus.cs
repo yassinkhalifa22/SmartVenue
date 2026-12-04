@@ -6,9 +6,9 @@ namespace SmartVenue.Business.Enums
 {
     public enum SupportTicketStatus
     {
-        New = 0,
-        UnderReview = 1,
-        Replied = 2,
-        Resolved = 3
+        Open = 0,
+        Replied = 1,
+        Resolved = 2,
+        Closed = 3
     }
 }
