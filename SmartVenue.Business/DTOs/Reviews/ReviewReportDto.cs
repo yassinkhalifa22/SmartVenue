@@ -6,23 +6,22 @@ using System.Text;
 
 namespace SmartVenue.Business.DTOs.Reviews
 {
-    public int Id { get; set; }
+    public class ReviewReportDto
+    {
+        public int Id { get; set; }
 
-    [Required]
-    public int ReviewId { get; set; }
+        public int ReviewId { get; set; }
+        public int ReporterId { get; set; }
 
-    public int ReporterId { get; set; }
+        public string Reason { get; set; } = string.Empty;
+        public string? Details { get; set; }
 
-    [Required, StringLength(200)]
-    public string Reason { get; set; } = string.Empty;
+        public string Status { get; set; } = string.Empty;
 
-    [StringLength(1000)]
-    public string? Details { get; set; }
+        public int? ResolvedByUserId { get; set; }
+        public string? ResolutionNote { get; set; }
 
-    public ReportStatus Status { get; set; }
-    public int? ResolvedByUserId { get; set; }
-    public string? ResolutionNote { get; set; }
-    public DateTime CreatedAt { get; set; }
-    public DateTime? ResolvedAt { get; set; }
-}
+        public DateTime CreatedAt { get; set; }
+        public DateTime? ResolvedAt { get; set; }
+    }
 }
