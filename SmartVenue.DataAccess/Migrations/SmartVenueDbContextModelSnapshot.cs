@@ -520,6 +520,11 @@ namespace SmartVenue.DataAccess.Migrations
                     b.Property<bool>("CanAdjustOccupancy")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("CanConfirmCashPayments")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<bool>("CanScanTickets")
                         .HasColumnType("bit");
 

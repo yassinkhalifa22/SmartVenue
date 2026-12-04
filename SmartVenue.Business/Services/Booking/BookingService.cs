@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿
+using Microsoft.EntityFrameworkCore;
 using SmartVenue.Business.DTOs.Booking;
 using SmartVenue.Business.DTOs.Notifications;
 using SmartVenue.Business.DTOs.Ticketing;
@@ -319,7 +320,13 @@ namespace SmartVenue.Business.Services.Booking
                     TotalAmount = b.TotalAmount,
 
                     Status = b.Status.ToString(),
+                    Source = b.Source.ToString(),
+
                     BookingDate = b.CreatedAt,
+                    HoldExpiresAt = b.HoldExpiresAt,
+
+                    WalkInName = b.WalkInName,
+                    WalkInPhone = b.WalkInPhone,
 
                     QrTicketId = b.QrTicket != null ? b.QrTicket.Id : (int?)null,
                     QrTicketStatus = b.QrTicket != null ? b.QrTicket.Status.ToString() : null,
@@ -357,7 +364,13 @@ namespace SmartVenue.Business.Services.Booking
                     TotalAmount = b.TotalAmount,
 
                     Status = b.Status.ToString(),
+                    Source = b.Source.ToString(),
+
                     BookingDate = b.CreatedAt,
+                    HoldExpiresAt = b.HoldExpiresAt,
+
+                    WalkInName = b.WalkInName,
+                    WalkInPhone = b.WalkInPhone,
 
                     QrTicketId = b.QrTicket != null ? b.QrTicket.Id : (int?)null,
                     QrTicketStatus = b.QrTicket != null ? b.QrTicket.Status.ToString() : null,

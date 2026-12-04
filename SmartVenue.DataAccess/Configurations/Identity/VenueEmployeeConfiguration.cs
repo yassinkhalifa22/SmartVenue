@@ -14,6 +14,8 @@ namespace SmartVenue.DataAccess.Configurations.Identity
             b.HasOne(x => x.User).WithMany(u => u.VenueEmployments).HasForeignKey(x => x.UserId);
             b.HasOne(x => x.Venue).WithMany(v => v.Employees).HasForeignKey(x => x.VenueId);
             b.HasIndex(x => new { x.UserId, x.VenueId }).IsUnique();
+            b.Property(x => x.CanConfirmCashPayments)
+                     .HasDefaultValue(false);
         }
     }
 }
