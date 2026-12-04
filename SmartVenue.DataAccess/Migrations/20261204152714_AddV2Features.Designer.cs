@@ -12,8 +12,8 @@ using SmartVenue.DataAccess.Context;
 namespace SmartVenue.DataAccess.Migrations
 {
     [DbContext(typeof(SmartVenueDbContext))]
-    [Migration("20261204150420_AddCanConfirmCashPaymentsToVenueEmployee")]
-    partial class AddCanConfirmCashPaymentsToVenueEmployee
+    [Migration("20261204152714_AddV2Features")]
+    partial class AddV2Features
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
