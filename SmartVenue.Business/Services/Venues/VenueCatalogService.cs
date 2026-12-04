@@ -93,6 +93,23 @@ namespace SmartVenue.Business.Services.Venues
                 .ToListAsync();
         }
 
+        public async Task<bool> UpdateVenueRatingAsync(int venueId, decimal averageRating, int reviewCount)
+        {
+            var venue = await _context.Venues
+                .FirstOrDefaultAsync(v => v.Id == venueId);
+
+            if (venue == null)
+                return false;
+
+            venue.AverageRating = Math.Clamp(Math.Round(averageRating, 2), 0m, 5m);
+            venue.ReviewCount = Math.Max(0, reviewCount);
+            venue.UpdatedAt = DateTime.UtcNow;
+            venue.UpdatedBy = _currentUser.UserId;
+
+            await _context.SaveChangesAsync();
+            return true;
+        }
+
         private static VenueOfferingDto MapToDto(VenueOffering offering)
         {
             return new VenueOfferingDto
