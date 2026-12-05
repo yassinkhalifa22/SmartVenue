@@ -8,6 +8,8 @@ using SmartVenue.Business.DTOs.Venue;
 using SmartVenue.Business.Interfaces;
 using SmartVenue.Business.Interfaces.Venues;
 using SmartVenue.Web.ViewModels.Venue;
+using SmartVenue.Business.Interfaces.Subscriptions;
+using SmartVenue.Business.DTOs.Subscriptions;
 
 namespace SmartVenue.Web.Controllers.Venue
 {
@@ -18,17 +20,20 @@ namespace SmartVenue.Web.Controllers.Venue
         private readonly IVenueCatalogService _catalogService;
         private readonly IVenueSessionService _sessionService;
         private readonly ICurrentUserService _currentUser;
+        private readonly ISubscriptionService _subscriptionService;
 
         public VenueController(
-            IVenueManagementService venueManagementService,
-            IVenueCatalogService catalogService,
-            IVenueSessionService sessionService,
-            ICurrentUserService currentUser)
+                 IVenueManagementService venueManagementService,
+                 IVenueCatalogService catalogService,
+                 IVenueSessionService sessionService,
+                 ICurrentUserService currentUser,
+                 ISubscriptionService subscriptionService)
         {
             _venueManagementService = venueManagementService;
             _catalogService = catalogService;
             _sessionService = sessionService;
             _currentUser = currentUser;
+            _subscriptionService = subscriptionService;
         }
 
         private async Task<(VenueDetailsDto? Venue, List<VenueDto> OwnerVenues, IActionResult? ErrorResult)> ResolveOwnerVenueAsync(int? venueId)
@@ -112,7 +117,8 @@ namespace SmartVenue.Web.Controllers.Venue
                 City = venue.City,
                 TotalCapacity = venue.TotalCapacity,
                 CancellationCutoffMinutes = policy?.CancellationCutoffMinutes ?? 60,
-                MaxPartySize = policy?.MaxPartySize ?? 10
+                MaxPartySize = policy?.MaxPartySize ?? 10,
+                RequiresPayment = policy?.RequiresPayment ?? false
             };
 
             ViewBag.Venue = venue;
@@ -154,7 +160,8 @@ namespace SmartVenue.Web.Controllers.Venue
             {
                 VenueId = model.VenueId,
                 CancellationCutoffMinutes = model.CancellationCutoffMinutes,
-                MaxPartySize = model.MaxPartySize
+                MaxPartySize = model.MaxPartySize,
+                RequiresPayment = model.RequiresPayment
             };
 
             await _venueManagementService.UpdateVenuePolicyAsync(model.VenueId, policyDto);
@@ -249,6 +256,112 @@ namespace SmartVenue.Web.Controllers.Venue
             return View(offerings);
         }
 
+        // GET: /Venue/SubscriptionPlans
+        [HttpGet]
+        public async Task<IActionResult> SubscriptionPlans(int? venueId)
+        {
+            var (venue, ownerVenues, error) = await ResolveOwnerVenueAsync(venueId);
+            if (error != null) return error;
+            if (venue == null) return RedirectToAction(nameof(Index));
+
+            var plans = await _subscriptionService.GetVenuePlansAsync(venue.Id);
+            var offerings = await _catalogService.GetVenueOfferingsAsync(venue.Id);
+
+            ViewBag.Venue = venue;
+            ViewBag.VenueId = venue.Id;
+            ViewBag.OwnerVenues = ownerVenues;
+            ViewBag.Offerings = offerings;
+
+            return View(plans);
+        }
+        // POST: /Venue/CreateSubscriptionPlan
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> CreateSubscriptionPlan(CreateSubscriptionPlanDto dto)
+        {
+            var (venue, _, error) = await ResolveOwnerVenueAsync(dto.VenueId);
+            if (error != null) return error;
+            if (venue == null) return NotFound();
+
+            if (!ModelState.IsValid)
+            {
+                TempData["ErrorMessage"] = "Invalid subscription plan details.";
+                return RedirectToAction(nameof(SubscriptionPlans), new { venueId = venue.Id });
+            }
+
+            try
+            {
+                dto.VenueId = venue.Id;
+                await _subscriptionService.CreatePlanAsync(dto);
+
+                TempData["SuccessMessage"] = "Subscription plan created successfully!";
+            }
+            catch (InvalidOperationException ex)
+            {
+                TempData["ErrorMessage"] = ex.Message;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Forbid();
+            }
+
+            return RedirectToAction(nameof(SubscriptionPlans), new { venueId = venue.Id });
+        }
+        // POST: /Venue/DeactivateSubscriptionPlan
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeactivateSubscriptionPlan(int planId, int venueId)
+        {
+            var (venue, _, error) = await ResolveOwnerVenueAsync(venueId);
+            if (error != null) return error;
+            if (venue == null) return NotFound();
+
+            try
+            {
+                var deactivated = await _subscriptionService.DeactivatePlanAsync(planId);
+
+                if (!deactivated)
+                {
+                    TempData["ErrorMessage"] = "Subscription plan was not found.";
+                }
+                else
+                {
+                    TempData["SuccessMessage"] = "Subscription plan deactivated successfully.";
+                }
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Forbid();
+            }
+
+            return RedirectToAction(nameof(SubscriptionPlans), new { venueId = venue.Id });
+        }
+
+        // GET: /Venue/EditSubscriptionPlan
+        [HttpGet]
+        public async Task<IActionResult> EditSubscriptionPlan(int planId, int venueId)
+        {
+            var (venue, _, error) = await ResolveOwnerVenueAsync(venueId);
+            if (error != null) return error;
+            if (venue == null) return NotFound();
+
+            var plans = await _subscriptionService.GetVenuePlansAsync(venue.Id);
+            var plan = plans.FirstOrDefault(p => p.Id == planId);
+
+            if (plan == null)
+                return NotFound();
+
+            var offerings = await _catalogService.GetVenueOfferingsAsync(venue.Id);
+
+            ViewBag.Venue = venue;
+            ViewBag.VenueId = venue.Id;
+            ViewBag.Offerings = offerings;
+
+            return View(plan);
+        }
+       
+
+
         // GET: /Venue/Sessions
         [HttpGet]
         public async Task<IActionResult> Sessions(int? venueId)
@@ -268,6 +381,44 @@ namespace SmartVenue.Web.Controllers.Venue
             ViewBag.Occurrences = occurrences;
 
             return View(sessions);
+        }
+        // POST: /Venue/UpdateSubscriptionPlan
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> UpdateSubscriptionPlan(
+            int planId,
+            int venueId,
+            UpdateSubscriptionPlanDto dto)
+        {
+            var (venue, _, error) = await ResolveOwnerVenueAsync(venueId);
+            if (error != null) return error;
+            if (venue == null) return NotFound();
+
+            if (!ModelState.IsValid)
+            {
+                TempData["ErrorMessage"] = "Invalid subscription plan details.";
+                return RedirectToAction(nameof(SubscriptionPlans), new { venueId = venue.Id });
+            }
+
+            try
+            {
+                var updatedPlan = await _subscriptionService.UpdatePlanAsync(planId, dto);
+
+                if (updatedPlan == null)
+                    TempData["ErrorMessage"] = "Subscription plan was not found.";
+                else
+                    TempData["SuccessMessage"] = "Subscription plan updated successfully.";
+            }
+            catch (InvalidOperationException ex)
+            {
+                TempData["ErrorMessage"] = ex.Message;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Forbid();
+            }
+
+            return RedirectToAction(nameof(SubscriptionPlans), new { venueId = venue.Id });
         }
     }
 }

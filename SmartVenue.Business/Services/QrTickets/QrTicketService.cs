@@ -90,6 +90,75 @@ namespace SmartVenue.Business.Services.Ticketing
             };
         }
 
+        // Generate QR Ticket after successful payment confirmation
+        public async Task<QrTicketDto> GenerateQrTicketForPaymentAsync(int bookingId)
+        {
+            var userId = _currentUser.UserId;
+
+            if (!userId.HasValue)
+                throw new UnauthorizedAccessException("You must be logged in.");
+
+            var booking = await _context.Bookings
+                .FirstOrDefaultAsync(b => b.Id == bookingId);
+
+            if (booking == null)
+                throw new InvalidOperationException("Booking not found.");
+
+            if (booking.Status != BookingStatus.Confirmed)
+                throw new InvalidOperationException(
+                    "QR Ticket can only be generated for confirmed bookings.");
+
+            var confirmedPayment = await _context.PaymentTransactions
+                 .FirstOrDefaultAsync(p =>
+                    p.BookingId == bookingId &&
+                    p.Status == PaymentStatus.Paid &&
+                    p.ConfirmedByUserId == userId.Value);
+
+            if (confirmedPayment == null)
+                throw new UnauthorizedAccessException(
+                    "You are not authorized to generate a QR ticket for this payment.");
+
+            var existingTicket = await _context.QrTickets
+                .AnyAsync(t => t.BookingId == bookingId);
+
+            if (existingTicket)
+                throw new InvalidOperationException(
+                    "A QR Ticket already exists for this booking.");
+
+            var tokenBytes = RandomNumberGenerator.GetBytes(32);
+
+            var token = Convert.ToBase64String(tokenBytes)
+                .Replace("+", "-")
+                .Replace("/", "_")
+                .TrimEnd('=');
+
+            var ticket = new QrTicket
+            {
+                BookingId = booking.Id,
+                VenueId = booking.VenueId,
+                TicketType = booking.Source == BookingSource.WalkIn
+                    ? TicketType.WalkIn
+                    : TicketType.Booking,
+                TicketCodeHash = GenerateTokenHash(token),
+                Status = TicketStatus.Active,
+                IssuedAt = DateTime.UtcNow,
+                CreatedAt = DateTime.UtcNow,
+                CreatedBy = userId
+            };
+
+            await _context.QrTickets.AddAsync(ticket);
+            await _context.SaveChangesAsync();
+
+            return new QrTicketDto
+            {
+                Id = ticket.Id,
+                BookingId = ticket.BookingId,
+                Token = token,
+                Status = ticket.Status.ToString(),
+                IssuedAt = ticket.IssuedAt,
+                ExpiresAt = ticket.ExpiresAt
+            };
+        }
         // Validate QR Ticket
         public async Task<bool> ValidateQrTicketAsync(ValidateQrTicketDto dto)
         {

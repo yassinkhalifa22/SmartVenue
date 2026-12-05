@@ -1,5 +1,6 @@
 ﻿
 using SmartVenue.Business.DTOs.Payments;
+using System.Collections.Generic;
 
 namespace SmartVenue.Business.Interfaces.Payments
 {
@@ -17,5 +18,8 @@ namespace SmartVenue.Business.Interfaces.Payments
 
         Task<string?> GetPaymentStatusAsync(
             int paymentId);
+
+        Task<List<PaymentDto>> GetPendingCashPaymentsAsync();
+        Task<RevenueDto> GetRevenueAsync(int venueId);
     }
 }

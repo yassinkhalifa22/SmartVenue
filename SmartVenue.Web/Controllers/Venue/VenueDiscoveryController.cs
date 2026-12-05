@@ -7,6 +7,7 @@ using SmartVenue.Business.DTOs.Venue;
 using SmartVenue.Business.Enums;
 using SmartVenue.Business.Interfaces.Venues;
 using SmartVenue.Web.ViewModels.Venue;
+using SmartVenue.Business.Interfaces.Subscriptions;
 
 namespace SmartVenue.Web.Controllers.Venue
 {
@@ -15,13 +16,16 @@ namespace SmartVenue.Web.Controllers.Venue
     {
         private readonly IVenueDiscoveryService _discoveryService;
         private readonly IVenueSessionService _sessionService;
+        private readonly ISubscriptionService _subscriptionService;
 
         public VenueDiscoveryController(
             IVenueDiscoveryService discoveryService,
-            IVenueSessionService sessionService)
+            IVenueSessionService sessionService,
+            ISubscriptionService subscriptionService)
         {
             _discoveryService = discoveryService;
             _sessionService = sessionService;
+            _subscriptionService = subscriptionService;
         }
 
         // GET: /VenueDiscovery/
@@ -88,11 +92,13 @@ namespace SmartVenue.Web.Controllers.Venue
             }
 
             var occurrences = await _sessionService.GetUpcomingOccurrencesAsync(id, 7);
+            var subscriptionPlans = await _subscriptionService.GetVenuePlansAsync(id);
 
             var vm = new VenueDetailsViewModel
             {
                 Venue = venue,
-                UpcomingOccurrences = occurrences
+                UpcomingOccurrences = occurrences,
+                SubscriptionPlans = subscriptionPlans
             };
 
             return View(vm);

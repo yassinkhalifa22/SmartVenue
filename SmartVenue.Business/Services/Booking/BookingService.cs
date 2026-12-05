@@ -109,6 +109,9 @@ namespace SmartVenue.Business.Services.Booking
 
                     var ticketLookup = ticketTypes.ToDictionary(t => t.Id);
 
+                    var requiresPayment = occurrence.Venue?.Policy?.RequiresPayment == true;
+                    var now = DateTime.UtcNow;
+
                     var booking = new SmartVenue.Business.Entities.BookingEntities.Booking
                     {
                         BookingCode = $"BK-{Guid.NewGuid():N}".ToUpperInvariant(),
@@ -118,8 +121,11 @@ namespace SmartVenue.Business.Services.Booking
                         SessionOccurrenceId = occurrence.Id,
                         TotalPeople = totalPeople,
                         TotalAmount = 0,
-                        Status = BookingStatus.Confirmed,
-                        CreatedAt = DateTime.UtcNow,
+                        Status = requiresPayment ? BookingStatus.Pending : BookingStatus.Confirmed,
+                        HoldExpiresAt = requiresPayment
+                            ? now.AddMinutes(occurrence.Venue!.Policy!.HoldMinutes)
+                            : null,
+                        CreatedAt = now,
                         CreatedBy = _currentUser.UserId
                     };
 
@@ -147,41 +153,49 @@ namespace SmartVenue.Business.Services.Booking
                     booking.StatusHistory.Add(new BookingStatusHistory
                     {
                         FromStatus = null,
-                        ToStatus = BookingStatus.Confirmed,
+                        ToStatus = booking.Status,
                         ChangedByUserId = customerId,
-                        Reason = "Booking created",
-                        ChangedAt = DateTime.UtcNow,
-                        CreatedAt = DateTime.UtcNow,
+                        Reason = requiresPayment ? "Booking created - awaiting payment" : "Booking created",
+                        ChangedAt = now,
+                        CreatedAt = now,
                         CreatedBy = _currentUser.UserId
                     });
 
                     await _context.Bookings.AddAsync(booking);
                     await _context.SaveChangesAsync();
 
-                    // Generate QR Ticket via IQrTicketService
-                    var qrTicket = await _qrTicketService.GenerateQrTicketAsync(
-                        new GenerateQrTicketDto { BookingId = booking.Id });
-
-                    // Send Booking Confirmation Notification via INotificationService
-                    await _notificationService.SendNotificationAsync(new SendNotificationDto
-                    {
-                        UserId = customerId,
-                        Type = NotificationType.BookingConfirmed,
-                        Title = "Booking Confirmed",
-                        Message = $"Your booking {booking.BookingCode} at {occurrence.Venue?.Name ?? "the venue"} for {totalPeople} guest(s) is confirmed.",
-                        RelatedEntityType = "Booking",
-                        RelatedEntityId = booking.Id
-                    });
-
                     await transaction.CommitAsync();
 
                     var result = await GetBookingByIdAsync(booking.Id)
-                        ?? throw new InvalidOperationException("Could not retrieve the created booking.");
+                        ?? throw new InvalidOperationException(
+                            "Could not retrieve the created booking.");
 
-                    result.QrTicketId = qrTicket.Id;
-                    result.QrTicketStatus = qrTicket.Status;
-                    result.QrToken = qrTicket.Token;
+                    if (!requiresPayment)
+                    {
+                        var generatedTicket = await _qrTicketService.GenerateQrTicketAsync(
+                            new GenerateQrTicketDto
+                            {
+                                BookingId = booking.Id
+                            });
+
+                        await _notificationService.SendNotificationAsync(
+                            new SendNotificationDto
+                            {
+                                UserId = customerId,
+                                Type = NotificationType.BookingConfirmed,
+                                Title = "Booking Confirmed",
+                                Message = $"Your booking {booking.BookingCode} at {occurrence.Venue?.Name ?? "the venue"} for {totalPeople} guest(s) is confirmed.",
+                                RelatedEntityType = "Booking",
+                                RelatedEntityId = booking.Id
+                            });
+
+                        result.QrTicketId = generatedTicket.Id;
+                        result.QrTicketStatus = generatedTicket.Status;
+                        result.QrToken = generatedTicket.Token;
+                    }
+
                     return result;
+
                 }
                 catch (DbUpdateConcurrencyException)
                 {
@@ -204,6 +218,175 @@ namespace SmartVenue.Business.Services.Booking
             throw new InvalidOperationException(
                 "Booking failed because the session capacity was changed by another request. Please try again.");
         }
+
+        public async Task<BookingDto?> UpdateBookingAsync(
+            int bookingId,
+            int customerId,
+            UpdateBookingDto dto)
+        {
+            if (dto == null || dto.Items == null || dto.Items.Count == 0)
+                throw new InvalidOperationException("Booking items are required.");
+
+            if (dto.Items.Any(i => i.Quantity <= 0))
+                throw new InvalidOperationException("Ticket quantity must be greater than zero.");
+
+            if (dto.Items.GroupBy(i => i.SessionTicketTypeId).Any(g => g.Count() > 1))
+                throw new InvalidOperationException("Duplicate ticket types are not allowed.");
+
+            for (int attempt = 1; attempt <= MaxConcurrencyAttempts; attempt++)
+            {
+                await using var transaction =
+                    await _context.Database.BeginTransactionAsync();
+
+                try
+                {
+                    var booking = await _context.Bookings
+                        .Include(b => b.Items)
+                        .Include(b => b.SessionOccurrence)
+                            .ThenInclude(o => o.VenueSession)
+                        .Include(b => b.Venue)
+                            .ThenInclude(v => v.Policy)
+                        .FirstOrDefaultAsync(b =>
+                            b.Id == bookingId &&
+                            b.CustomerId == customerId);
+
+                    if (booking == null ||
+                        booking.Status != BookingStatus.Pending ||
+                        booking.HoldExpiresAt == null ||
+                        booking.HoldExpiresAt <= DateTime.UtcNow)
+                    {
+                        return null;
+                    }
+
+                    var occurrence = booking.SessionOccurrence;
+                    var now = DateTime.UtcNow;
+
+                    if (occurrence.Status != SessionOccurrenceStatus.Open ||
+                        !occurrence.VenueSession.IsActive ||
+                        occurrence.EndAt <= now)
+                    {
+                        throw new InvalidOperationException(
+                            "This session is no longer available for booking.");
+                    }
+
+                    var newTotalPeople = dto.Items.Sum(i => i.Quantity);
+
+                    if (booking.Venue?.Policy != null &&
+                        newTotalPeople > booking.Venue.Policy.MaxPartySize)
+                    {
+                        throw new InvalidOperationException(
+                            $"Party size cannot exceed the venue maximum of {booking.Venue.Policy.MaxPartySize} guests.");
+                    }
+
+                    // The current booking already occupies its old capacity.
+                    var availableCapacity =
+                        occurrence.Capacity -
+                        occurrence.ReservedCount +
+                        booking.TotalPeople;
+
+                    if (newTotalPeople > availableCapacity)
+                    {
+                        throw new InvalidOperationException(
+                            "Not enough available capacity.");
+                    }
+
+                    var ticketIds = dto.Items
+                        .Select(i => i.SessionTicketTypeId)
+                        .ToList();
+
+                    var ticketTypes = await _context.SessionTicketTypes
+                        .Where(t =>
+                            ticketIds.Contains(t.Id) &&
+                            t.VenueSessionId == occurrence.VenueSessionId &&
+                            t.IsActive)
+                        .ToListAsync();
+
+                    if (ticketTypes.Count != ticketIds.Count)
+                    {
+                        throw new InvalidOperationException(
+                            "Invalid or inactive ticket type.");
+                    }
+
+                    var ticketLookup = ticketTypes.ToDictionary(t => t.Id);
+
+                    var newTotalAmount = 0m;
+
+                    // Remove the old booking items.
+                    _context.BookingItems.RemoveRange(booking.Items);
+                    booking.Items.Clear();
+
+                    // Add the updated booking items.
+                    foreach (var item in dto.Items)
+                    {
+                        var ticket = ticketLookup[item.SessionTicketTypeId];
+                        var lineTotal = ticket.Price * item.Quantity;
+
+                        booking.Items.Add(new BookingItem
+                        {
+                            BookingId = booking.Id,
+                            SessionTicketTypeId = ticket.Id,
+                            Quantity = item.Quantity,
+                            UnitPrice = ticket.Price,
+                            LineTotal = lineTotal,
+                            CreatedAt = now,
+                            CreatedBy = _currentUser.UserId
+                        });
+
+                        newTotalAmount += lineTotal;
+                    }
+
+                    // Update reserved capacity using the difference.
+                    occurrence.ReservedCount =
+                        occurrence.ReservedCount -
+                        booking.TotalPeople +
+                        newTotalPeople;
+
+                    booking.TotalPeople = newTotalPeople;
+                    booking.TotalAmount = newTotalAmount;
+                    booking.UpdatedAt = now;
+                    booking.UpdatedBy = _currentUser.UserId;
+
+                    // Record the update in booking history.
+                    await _context.BookingStatusHistories.AddAsync(
+                        new BookingStatusHistory
+                        {
+                            BookingId = booking.Id,
+                            FromStatus = BookingStatus.Pending,
+                            ToStatus = BookingStatus.Pending,
+                            ChangedByUserId = customerId,
+                            Reason = "Pending booking updated by customer",
+                            ChangedAt = now,
+                            CreatedAt = now,
+                            CreatedBy = _currentUser.UserId
+                        });
+
+                    await _context.SaveChangesAsync();
+                    await transaction.CommitAsync();
+
+                    return await GetBookingByIdAsync(booking.Id);
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    await transaction.RollbackAsync();
+                    _context.ChangeTracker.Clear();
+
+                    if (attempt == MaxConcurrencyAttempts)
+                    {
+                        throw new InvalidOperationException(
+                            "Booking update failed because session capacity was changed by another request. Please try again.");
+                    }
+                }
+                catch
+                {
+                    await transaction.RollbackAsync();
+                    throw;
+                }
+            }
+
+            throw new InvalidOperationException(
+                "Booking update failed because session capacity was changed by another request. Please try again.");
+        }
+
 
         public async Task<bool> CancelBookingAsync(int bookingId, int customerId)
         {
@@ -374,6 +557,130 @@ namespace SmartVenue.Business.Services.Booking
 
                     QrTicketId = b.QrTicket != null ? b.QrTicket.Id : (int?)null,
                     QrTicketStatus = b.QrTicket != null ? b.QrTicket.Status.ToString() : null,
+
+                    Items = b.Items.Select(i => new BookingItemDto
+                    {
+                        SessionTicketTypeId = i.SessionTicketTypeId,
+                        TicketTypeName = i.SessionTicketType.Name,
+                        Quantity = i.Quantity,
+                        UnitPrice = i.UnitPrice,
+                        LineTotal = i.LineTotal
+                    }).ToList()
+                })
+                .ToListAsync();
+        }
+        public async Task<BookingStatsDto> GetBookingStatsAsync(int venueId)
+        {
+            var currentUserId = _currentUser.UserId;
+
+            if (!currentUserId.HasValue)
+                throw new UnauthorizedAccessException(
+                    "You must be logged in to view venue booking statistics.");
+
+            var isOwner = await _context.Venues
+                .AnyAsync(v =>
+                    v.Id == venueId &&
+                    v.OwnerId == currentUserId.Value);
+
+            if (!isOwner)
+                throw new UnauthorizedAccessException(
+                    "You are not authorized to view booking statistics for this venue.");
+
+            var statusCounts = await _context.Bookings
+                .AsNoTracking()
+                .Where(b => b.VenueId == venueId)
+                .GroupBy(b => b.Status)
+                .Select(g => new
+                {
+                    Status = g.Key,
+                    Count = g.Count()
+                })
+                .ToListAsync();
+
+            var stats = new BookingStatsDto();
+
+            foreach (var item in statusCounts)
+            {
+                stats.TotalBookings += item.Count;
+
+                switch (item.Status)
+                {
+                    case BookingStatus.Pending:
+                        stats.PendingBookings = item.Count;
+                        break;
+
+                    case BookingStatus.Confirmed:
+                        stats.ConfirmedBookings = item.Count;
+                        break;
+
+                    case BookingStatus.Cancelled:
+                        stats.CancelledBookings = item.Count;
+                        break;
+
+                    case BookingStatus.Completed:
+                        stats.CompletedBookings = item.Count;
+                        break;
+
+                    case BookingStatus.Expired:
+                        stats.ExpiredBookings = item.Count;
+                        break;
+
+                    case BookingStatus.NoShow:
+                        stats.NoShowBookings = item.Count;
+                        break;
+                }
+            }
+
+            return stats;
+        }
+        public async Task<List<BookingDto>> GetVenueBookingsAsync(int venueId)
+        {
+            var currentUserId = _currentUser.UserId;
+
+            if (!currentUserId.HasValue)
+                throw new UnauthorizedAccessException(
+                    "You must be logged in to view venue bookings.");
+
+            var isOwner = await _context.Venues
+                .AnyAsync(v =>
+                    v.Id == venueId &&
+                    v.OwnerId == currentUserId.Value);
+
+            if (!isOwner)
+                throw new UnauthorizedAccessException(
+                    "You are not authorized to view bookings for this venue.");
+
+            return await _context.Bookings
+                .AsNoTracking()
+                .Where(b => b.VenueId == venueId)
+                .OrderByDescending(b => b.CreatedAt)
+                .Select(b => new BookingDto
+                {
+                    BookingId = b.Id,
+                    BookingCode = b.BookingCode,
+
+                    VenueId = b.VenueId,
+                    VenueName = b.Venue.Name,
+
+                    VenueOfferingId = b.VenueOfferingId,
+                    SessionOccurrenceId = b.SessionOccurrenceId,
+
+                    TotalPeople = b.TotalPeople,
+                    TotalAmount = b.TotalAmount,
+
+                    Status = b.Status.ToString(),
+                    Source = b.Source.ToString(),
+
+                    BookingDate = b.CreatedAt,
+                    HoldExpiresAt = b.HoldExpiresAt,
+
+                    WalkInName = b.WalkInName,
+                    WalkInPhone = b.WalkInPhone,
+
+                    QrTicketId = b.QrTicket != null ? b.QrTicket.Id : (int?)null,
+                    QrTicketStatus = b.QrTicket != null
+                        ? b.QrTicket.Status.ToString()
+                        : null,
 
                     Items = b.Items.Select(i => new BookingItemDto
                     {

@@ -67,13 +67,20 @@
                     <a asp-controller="Home" asp-action="Index" class="text-[#475569] hover:text-[#3341C4] transition">Home</a>
                     <a asp-controller="VenueDiscovery" asp-action="Explore" class="text-[#475569] hover:text-[#3341C4] transition">Explore Venues</a>
 
-                    @if (User.Identity?.IsAuthenticated == true)
-                    {
-                        <a asp-controller="Booking" asp-action="MyBookings" class="text-[#475569] hover:text-[#3341C4] transition">My Bookings</a>
-                        <a asp-controller="Notification" asp-action="Index" class="text-[#475569] hover:text-[#3341C4] transition flex items-center gap-1">
-                            <i data-lucide="bell" class="w-4 h-4"></i>
-                            <span>Notifications</span>
-                        </a>
+                   @if (User.Identity?.IsAuthenticated == true)
+{
+    <a asp-controller="Booking" asp-action="MyBookings" class="text-[#475569] hover:text-[#3341C4] transition">My Bookings</a>
+
+    <a asp-controller="Subscription"
+       asp-action="MySubscriptions"
+       class="text-[#475569] hover:text-[#3341C4] transition">
+        My Subscriptions
+    </a>
+
+    <a asp-controller="Notification" asp-action="Index" class="text-[#475569] hover:text-[#3341C4] transition flex items-center gap-1">
+        <i data-lucide="bell" class="w-4 h-4"></i>
+        <span>Notifications</span>
+    </a>
                         <a asp-controller="VenueJoinRequest" asp-action="Create" class="text-[#475569] hover:text-[#3341C4] transition">Add My Venue</a>
                         <a asp-controller="VenueJoinRequest" asp-action="My" class="text-[#475569] hover:text-[#3341C4] transition">My Requests</a>
                     }
@@ -93,6 +100,15 @@
                             <span>Gate Check-In</span>
                         </a>
                     }
+                    @if (User.IsInRole(AppRoles.VenueOwner) ||
+                           User.IsInRole(AppRoles.VenueEmployee) ||
+                           User.IsInRole(AppRoles.PlatformAdmin))
+                      {
+                          <a asp-controller="Payment" asp-action="PendingCash"
+                             class="text-[#0F766E] font-semibold hover:opacity-80 transition">
+                              Pending Cash
+                          </a>
+                      }
 
                     @if (User.IsInRole(AppRoles.PlatformAdmin))
                     {

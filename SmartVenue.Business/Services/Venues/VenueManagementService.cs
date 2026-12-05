@@ -142,7 +142,8 @@ namespace SmartVenue.Business.Services.Venues
                 {
                     VenueId = venue.Policy.VenueId,
                     CancellationCutoffMinutes = venue.Policy.CancellationCutoffMinutes,
-                    MaxPartySize = venue.Policy.MaxPartySize
+                    MaxPartySize = venue.Policy.MaxPartySize,
+                    RequiresPayment = venue.Policy.RequiresPayment
                 },
                 Images = venue.Images.OrderBy(i => i.SortOrder).Select(i => new VenueImageDto
                 {
@@ -246,7 +247,8 @@ namespace SmartVenue.Business.Services.Venues
             {
                 VenueId = policy.VenueId,
                 CancellationCutoffMinutes = policy.CancellationCutoffMinutes,
-                MaxPartySize = policy.MaxPartySize
+                MaxPartySize = policy.MaxPartySize,
+                RequiresPayment = policy.RequiresPayment
             };
         }
 
@@ -262,6 +264,7 @@ namespace SmartVenue.Business.Services.Venues
                     VenueId = venueId,
                     CancellationCutoffMinutes = dto.CancellationCutoffMinutes,
                     MaxPartySize = dto.MaxPartySize,
+                    RequiresPayment = dto.RequiresPayment,
                     CreatedAt = DateTime.UtcNow,
                     CreatedBy = _currentUser.UserId
                 };
@@ -273,6 +276,7 @@ namespace SmartVenue.Business.Services.Venues
                 policy.MaxPartySize = dto.MaxPartySize;
                 policy.UpdatedAt = DateTime.UtcNow;
                 policy.UpdatedBy = _currentUser.UserId;
+                policy.RequiresPayment = dto.RequiresPayment;
             }
 
             await _context.SaveChangesAsync();
@@ -281,7 +285,8 @@ namespace SmartVenue.Business.Services.Venues
             {
                 VenueId = policy.VenueId,
                 CancellationCutoffMinutes = policy.CancellationCutoffMinutes,
-                MaxPartySize = policy.MaxPartySize
+                MaxPartySize = policy.MaxPartySize,
+                RequiresPayment = policy.RequiresPayment
             };
         }
 

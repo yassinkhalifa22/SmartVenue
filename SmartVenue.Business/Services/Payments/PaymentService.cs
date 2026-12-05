@@ -9,6 +9,12 @@ using SmartVenue.Business.Entities.Subscriptions;
 using SmartVenue.Business.Enums;
 using SmartVenue.Business.Interfaces;
 using SmartVenue.Business.Interfaces.Payments;
+using Microsoft.AspNetCore.Identity;
+using SmartVenue.Business.Constants;
+using SmartVenue.Business.DTOs.Notifications;
+using SmartVenue.Business.Entities.Identity;
+using SmartVenue.Business.Interfaces.Notifications;
+using SmartVenue.Business.Interfaces.QrTickets;
 
 namespace SmartVenue.Business.Services.Payments
 {
@@ -16,13 +22,22 @@ namespace SmartVenue.Business.Services.Payments
     {
         private readonly IAppDbContext _context;
         private readonly ICurrentUserService _currentUser;
+        private readonly UserManager<ApplicationUser> _userManager;
+        private readonly IQrTicketService _qrTicketService;
+        private readonly INotificationService _notificationService;
 
         public PaymentService(
-            IAppDbContext context,
-            ICurrentUserService currentUser)
+             IAppDbContext context,
+             ICurrentUserService currentUser,
+             UserManager<ApplicationUser> userManager,
+             IQrTicketService qrTicketService,
+             INotificationService notificationService)
         {
             _context = context;
             _currentUser = currentUser;
+            _userManager = userManager;
+            _qrTicketService = qrTicketService;
+            _notificationService = notificationService;
         }
 
         // =====================================================
@@ -213,9 +228,9 @@ namespace SmartVenue.Business.Services.Payments
                         .ThenInclude(b => b!.Venue)
                             .ThenInclude(v => v.Policy)
 
-                    .Include(p => p.CustomerSubscription)
+                   .Include(p => p.CustomerSubscription)
                         .ThenInclude(s => s!.Plan)
-
+                               .ThenInclude(plan => plan.Venue)
                     .FirstOrDefaultAsync(p => p.Id == paymentId);
 
                 if (payment == null)
@@ -235,11 +250,15 @@ namespace SmartVenue.Business.Services.Payments
                 // Cash confirmation must be restricted by the Controller
                 // to VenueEmployee, VenueOwner or PlatformAdmin.
 
-                if (payment.Method == PaymentMethod.Cash &&
-                    !payment.CustomerId.HasValue)
+                if (payment.Method == PaymentMethod.Cash)
                 {
-                    throw new InvalidOperationException(
-                        "Invalid cash payment customer.");
+                    if (!payment.CustomerId.HasValue)
+                        throw new InvalidOperationException(
+                            "Invalid cash payment customer.");
+
+                    await EnsureCashPaymentPermissionAsync(
+                        payment,
+                        currentUserId.Value);
                 }
 
                 // Idempotency: never process a paid transaction twice.
@@ -339,6 +358,7 @@ namespace SmartVenue.Business.Services.Payments
                         });
                 }
 
+
                 // ---------------------------------------------
                 // Confirm subscription payment
                 // ---------------------------------------------
@@ -407,8 +427,31 @@ namespace SmartVenue.Business.Services.Payments
 
                 await _context.SaveChangesAsync();
 
-                await transaction.CommitAsync();
+                // Booking payment: generate QR and notify customer.
+                if (payment.BookingId.HasValue)
+                {
+                    var booking = payment.Booking
+                        ?? throw new InvalidOperationException(
+                            "Booking not found for this payment.");
 
+                    // Generate QR only after successful payment.
+                    await _qrTicketService.GenerateQrTicketForPaymentAsync(
+                        booking.Id);
+
+                    // Notify customer that booking is confirmed.
+                    await _notificationService.SendNotificationAsync(
+                        new SendNotificationDto
+                        {
+                            UserId = payment.CustomerId!.Value,
+                            Type = NotificationType.BookingConfirmed,
+                            Title = "Booking Confirmed",
+                            Message = $"Your booking {booking.BookingCode} at {booking.Venue?.Name ?? "the venue"} is confirmed.",
+                            RelatedEntityType = "Booking",
+                            RelatedEntityId = booking.Id
+                        });
+                }
+
+                await transaction.CommitAsync();
                 return true;
             }
             catch
@@ -417,6 +460,68 @@ namespace SmartVenue.Business.Services.Payments
                 throw;
             }
         }
+        private async Task EnsureCashPaymentPermissionAsync(
+    PaymentTransaction payment,
+    int currentUserId)
+        {
+            var user = await _userManager.FindByIdAsync(
+                currentUserId.ToString());
+
+            if (user == null || !user.IsActive)
+                throw new UnauthorizedAccessException(
+                    "You are not authorized to confirm cash payments.");
+
+            // Platform Admin can confirm any cash payment.
+            if (await _userManager.IsInRoleAsync(user, AppRoles.PlatformAdmin))
+                return;
+
+            int? venueOwnerId = null;
+            int venueId;
+
+            if (payment.BookingId.HasValue)
+            {
+                var venue = payment.Booking?.Venue;
+
+                if (venue == null)
+                    throw new InvalidOperationException(
+                        "Booking venue not found.");
+
+                venueId = venue.Id;
+                venueOwnerId = venue.OwnerId;
+            }
+            else if (payment.CustomerSubscriptionId.HasValue)
+            {
+                var plan = payment.CustomerSubscription?.Plan;
+
+                if (plan == null || plan.Venue == null)
+                    throw new InvalidOperationException(
+                        "Subscription plan venue not found.");
+
+                venueId = plan.VenueId;
+                venueOwnerId = plan.Venue.OwnerId;
+            }
+            else
+            {
+                throw new InvalidOperationException(
+                    "Payment target is invalid.");
+            }
+
+            // Venue Owner permission.
+            if (venueOwnerId == currentUserId)
+                return;
+
+            // Employee must have the dedicated cash permission.
+            var employeeAllowed = await _context.VenueEmployees.AnyAsync(e =>
+                e.UserId == currentUserId &&
+                e.VenueId == venueId &&
+                e.IsActive &&
+                e.CanConfirmCashPayments);
+
+            if (!employeeAllowed)
+                throw new UnauthorizedAccessException(
+                    "You do not have permission to confirm cash payments for this venue.");
+        }
+
 
         // =====================================================
         // GET PAYMENT BY ID
@@ -453,9 +558,112 @@ namespace SmartVenue.Business.Services.Payments
         }
 
         // =====================================================
+        // GET PENDING CASH PAYMENTS
+        // =====================================================
+
+        public async Task<List<PaymentDto>> GetPendingCashPaymentsAsync()
+        {
+            var currentUserId = _currentUser.UserId;
+
+            if (!currentUserId.HasValue)
+                throw new UnauthorizedAccessException(
+                    "You must be logged in.");
+
+            var user = await _userManager.FindByIdAsync(
+                currentUserId.Value.ToString());
+
+            if (user == null || !user.IsActive)
+                throw new UnauthorizedAccessException(
+                    "You are not authorized to view pending cash payments.");
+
+            var query = _context.PaymentTransactions
+                .Where(p =>
+                    p.Method == PaymentMethod.Cash &&
+                    p.Status == PaymentStatus.Pending);
+
+            // Platform Admin can view all pending cash payments.
+            var isPlatformAdmin = await _userManager.IsInRoleAsync(
+                user,
+                AppRoles.PlatformAdmin);
+
+            if (!isPlatformAdmin)
+            {
+                var ownedVenueIds = await _context.Venues
+                    .Where(v => v.OwnerId == currentUserId.Value)
+                    .Select(v => v.Id)
+                    .ToListAsync();
+
+                var employeeVenueIds = await _context.VenueEmployees
+                    .Where(e =>
+                        e.UserId == currentUserId.Value &&
+                        e.IsActive &&
+                        e.CanConfirmCashPayments)
+                    .Select(e => e.VenueId)
+                    .ToListAsync();
+
+                var allowedVenueIds = ownedVenueIds
+                    .Union(employeeVenueIds)
+                    .Distinct()
+                    .ToList();
+
+                query = query.Where(p =>
+                    allowedVenueIds.Contains(p.VenueId));
+            }
+
+            var payments = await query
+                .OrderBy(p => p.CreatedAt)
+                .ToListAsync();
+
+            return payments
+                .Select(MapToDto)
+                .ToList();
+        }
+
+        // =====================================================
         // MAP ENTITY TO DTO
         // =====================================================
 
+        public async Task<RevenueDto> GetRevenueAsync(int venueId)
+        {
+            var currentUserId = _currentUser.UserId;
+
+            if (!currentUserId.HasValue)
+                throw new UnauthorizedAccessException(
+                    "You must be logged in to view venue revenue.");
+
+            var isOwner = await _context.Venues
+                .AnyAsync(v =>
+                    v.Id == venueId &&
+                    v.OwnerId == currentUserId.Value);
+
+            if (!isOwner)
+                throw new UnauthorizedAccessException(
+                    "You are not authorized to view revenue for this venue.");
+
+            var paidPayments = _context.PaymentTransactions
+                .AsNoTracking()
+                .Where(p =>
+                    p.VenueId == venueId &&
+                    p.Status == PaymentStatus.Paid &&
+                    p.PaidAt.HasValue);
+
+            var revenue = await paidPayments
+                .GroupBy(p => p.VenueId)
+                .Select(g => new RevenueDto
+                {
+                    VenueId = g.Key,
+                    TotalRevenue = g.Sum(p => p.Amount),
+                    TotalPaidTransactions = g.Count()
+                })
+                .FirstOrDefaultAsync();
+
+            return revenue ?? new RevenueDto
+            {
+                VenueId = venueId,
+                TotalRevenue = 0,
+                TotalPaidTransactions = 0
+            };
+        }
         private static PaymentDto MapToDto(PaymentTransaction payment)
         {
             return new PaymentDto

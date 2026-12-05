@@ -39,18 +39,26 @@ else
                     <a asp-controller="Venue" asp-action="Profile" asp-route-venueId="@v.Id"
                        class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-[12px] text-sm font-medium transition text-start text-[#475569] hover:bg-[#F6F7FB] hover:text-[#0F172A]">
                         <i data-lucide="building-2" class="w-4 h-4 shrink-0"></i>
-                        <span>Venue Profile</span>
-                    </a>
-                    <a asp-controller="Venue" asp-action="Services" asp-route-venueId="@v.Id"
-                       class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-[12px] text-sm font-medium transition text-start text-[#475569] hover:bg-[#F6F7FB] hover:text-[#0F172A]">
-                        <i data-lucide="tag" class="w-4 h-4 shrink-0"></i>
-                        <span>Services & Pricing</span>
-                    </a>
-                    <a asp-controller="Venue" asp-action="Sessions" asp-route-venueId="@v.Id"
-                       class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-[12px] text-sm font-medium transition text-start text-[#475569] hover:bg-[#F6F7FB] hover:text-[#0F172A]">
-                        <i data-lucide="calendar-clock" class="w-4 h-4 shrink-0"></i>
-                        <span>Sessions & Schedule</span>
-                    </a>
+                     <span>Venue Profile</span>
+</a>
+
+<a asp-controller="Venue" asp-action="Services" asp-route-venueId="@v.Id"
+   class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-[12px] text-sm font-medium transition text-start text-[#475569] hover:bg-[#F6F7FB] hover:text-[#0F172A]">
+    <i data-lucide="tag" class="w-4 h-4 shrink-0"></i>
+    <span>Services & Pricing</span>
+</a>
+
+<a asp-controller="Venue" asp-action="SubscriptionPlans" asp-route-venueId="@v.Id"
+   class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-[12px] text-sm font-medium transition text-start text-[#475569] hover:bg-[#F6F7FB] hover:text-[#0F172A]">
+    <i data-lucide="ticket" class="w-4 h-4 shrink-0"></i>
+    <span>Subscription Plans</span>
+</a>
+
+<a asp-controller="Venue" asp-action="Sessions" asp-route-venueId="@v.Id"
+   class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-[12px] text-sm font-medium transition text-start text-[#475569] hover:bg-[#F6F7FB] hover:text-[#0F172A]">
+    <i data-lucide="calendar-clock" class="w-4 h-4 shrink-0"></i>
+    <span>Sessions & Schedule</span>
+</a>
                 </nav>
             </div>
             <div class="p-4 border-t border-[#E2E8F0] space-y-2">
