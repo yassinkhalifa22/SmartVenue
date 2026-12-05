@@ -123,9 +123,28 @@ else
                     <span class="text-[13px] text-[#0F766E] font-medium">Checked-in today</span>
                 </div>
                 <div class="bg-white p-5 rounded-[12px] border border-[#E2E8F0]">
-                    <span class="text-[13px] font-medium text-[#475569]">Current Occupancy</span>
-                    <div class="text-[28px] font-bold text-[#0F172A] mt-1">@Model.InsideNow / @Model.Capacity</div>
-                    <span class="text-[13px] text-[#3341C4] font-semibold">@Model.OccupancyPercentage% of capacity</span>
+                    <span class="text-[13px] font-medium text-[#475569]">
+                        Current Occupancy
+                    </span>
+
+                    <div class="text-[28px] font-bold text-[#0F172A] mt-1">
+                        @Model.InsideNow / @Model.Capacity
+                    </div>
+
+                    <span class="text-[13px] text-[#3341C4] font-semibold">
+                        @Model.OccupancyPercentage% of capacity
+                    </span>
+
+                    <div class="mt-4">
+                        <a asp-controller="OccupancyAdjustment"
+                           asp-action="Create"
+                           asp-route-venueId="@v.Id"
+                           class="inline-flex items-center gap-2 px-4 py-2 bg-[#3341C4] hover:bg-[#232F9A] text-white text-xs font-semibold rounded-[10px] transition">
+
+                            <i data-lucide="users" class="w-4 h-4"></i>
+                            Adjust Occupancy
+                        </a>
+                    </div>
                 </div>
                 <div class="bg-white p-5 rounded-[12px] border border-[#E2E8F0]">
                     <span class="text-[13px] font-medium text-[#475569]">Today's Bookings</span>

@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace SmartVenue.DataAccess.Migrations
 {
     /// <inheritdoc />
-    public partial class initial_DB_V2 : Migration
+    public partial class Initial : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -327,6 +327,7 @@ namespace SmartVenue.DataAccess.Migrations
                     VenueId = table.Column<int>(type: "int", nullable: false),
                     IsActive = table.Column<bool>(type: "bit", nullable: false),
                     CanScanTickets = table.Column<bool>(type: "bit", nullable: false),
+                    CanRegisterWalkIn = table.Column<bool>(type: "bit", nullable: false),
                     CanAdjustOccupancy = table.Column<bool>(type: "bit", nullable: false),
                     CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     CreatedBy = table.Column<int>(type: "int", nullable: true),

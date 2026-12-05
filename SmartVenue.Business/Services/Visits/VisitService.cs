@@ -9,6 +9,7 @@ using SmartVenue.Business.Entities.Ticketing;
 using SmartVenue.Business.Enums;
 using SmartVenue.Business.Interfaces;
 using SmartVenue.Business.Interfaces.Visits;
+using SmartVenue.Business.Interfaces.Subscriptions;
 
 namespace SmartVenue.Business.Services.Visits
 {
@@ -16,13 +17,16 @@ namespace SmartVenue.Business.Services.Visits
     {
         private readonly IAppDbContext _db;
         private readonly ICurrentUserService _currentUser;
+        private readonly ISubscriptionService _subscriptionService;
 
         public VisitService(
             IAppDbContext db,
-            ICurrentUserService currentUser)
+            ICurrentUserService currentUser,
+            ISubscriptionService subscriptionService)
         {
             _db = db;
             _currentUser = currentUser;
+            _subscriptionService = subscriptionService;
         }
 
         // ---------------- CHECK IN ----------------
@@ -42,23 +46,21 @@ namespace SmartVenue.Business.Services.Visits
             await using var transaction =
                 await _db.Database.BeginTransactionAsync();
 
-            // First lookup: identify the venue for locking.
+            // Identify the venue before acquiring its lock.
             var ticketLookup = await _db.QrTickets
                 .AsNoTracking()
-                .Include(x => x.Booking)
-                    .ThenInclude(x => x.SessionOccurrence)
                 .FirstOrDefaultAsync(x => x.TicketCodeHash == tokenHash);
 
             if (ticketLookup == null)
                 throw new InvalidOperationException("Invalid QR ticket.");
 
-            // Serialize all occupancy changes for this venue.
-            await LockVenueAsync(ticketLookup.Booking.VenueId);
+            await LockVenueAsync(ticketLookup.VenueId);
 
-            // Reload the ticket after acquiring the venue lock.
+            // Reload all required data after acquiring the venue lock.
             var ticket = await _db.QrTickets
                 .Include(x => x.Booking)
                     .ThenInclude(x => x.SessionOccurrence)
+                .Include(x => x.CustomerSubscription)
                 .FirstOrDefaultAsync(x => x.Id == ticketLookup.Id);
 
             if (ticket == null)
@@ -76,32 +78,104 @@ namespace SmartVenue.Business.Services.Visits
                 throw new InvalidOperationException("QR ticket has expired.");
             }
 
+            // Determine the source and venue.
+            var isSubscription =
+                ticket.TicketType == TicketType.Subscription;
+
             var booking = ticket.Booking;
-            var occurrence = booking.SessionOccurrence;
+            var subscription = ticket.CustomerSubscription;
 
-            if (booking.Status != BookingStatus.Confirmed)
-                throw new InvalidOperationException("Booking is not confirmed.");
+            int venueId;
+            int partySize;
+            int? bookingId;
+            int? sessionOccurrenceId;
 
-            if (booking.TotalPeople <= 0)
-                throw new InvalidOperationException("Booking party size is invalid.");
+            if (isSubscription)
+            {
+                if (subscription == null ||
+                    ticket.CustomerSubscriptionId != subscription.Id ||
+                    ticket.BookingId.HasValue)
+                {
+                    throw new InvalidOperationException(
+                        "Invalid subscription QR ticket.");
+                }
 
-            if (occurrence == null ||
-                occurrence.VenueId != booking.VenueId)
+                if (subscription.VenueId != ticket.VenueId)
+                    throw new InvalidOperationException(
+                        "Subscription does not match the ticket venue.");
+
+                var isValidSubscription =
+                    await _subscriptionService.ValidateSubscriptionAsync(
+                        subscription.Id,
+                        ticket.VenueId);
+
+                if (!isValidSubscription)
+                {
+                    throw new InvalidOperationException(
+                        "Subscription is invalid, expired, inactive, or has no remaining uses.");
+                }
+
+                venueId = subscription.VenueId;
+                partySize = 1;
+                bookingId = null;
+                sessionOccurrenceId = null;
+            }
+            else if (
+                ticket.TicketType == TicketType.Booking ||
+                ticket.TicketType == TicketType.WalkIn)
+            {
+                if (booking == null ||
+                    ticket.BookingId != booking.Id ||
+                    ticket.CustomerSubscriptionId.HasValue)
+                {
+                    throw new InvalidOperationException(
+                        "Invalid booking QR ticket.");
+                }
+
+                if (booking.VenueId != ticket.VenueId)
+                    throw new InvalidOperationException(
+                        "Booking does not match the ticket venue.");
+
+                if (booking.Status != BookingStatus.Confirmed)
+                    throw new InvalidOperationException(
+                        "Booking is not confirmed.");
+
+                if (booking.TotalPeople <= 0)
+                    throw new InvalidOperationException(
+                        "Booking party size is invalid.");
+
+                var occurrence = booking.SessionOccurrence;
+
+                if (occurrence == null ||
+                    occurrence.VenueId != booking.VenueId)
+                {
+                    throw new InvalidOperationException(
+                        "Booking session does not match its venue.");
+                }
+
+                if (occurrence.Status != SessionOccurrenceStatus.Open)
+                    throw new InvalidOperationException(
+                        "This session is not open.");
+
+                if (now < occurrence.StartAt || now >= occurrence.EndAt)
+                    throw new InvalidOperationException(
+                        "Check-in is allowed only during the session time.");
+
+                venueId = booking.VenueId;
+                partySize = booking.TotalPeople;
+                bookingId = booking.Id;
+                sessionOccurrenceId = occurrence.Id;
+            }
+            else
             {
                 throw new InvalidOperationException(
-                    "Booking session does not match its venue.");
+                    "Unsupported QR ticket type.");
             }
 
-            if (occurrence.Status != SessionOccurrenceStatus.Open)
-                throw new InvalidOperationException("This session is not open.");
-
-            if (now < occurrence.StartAt || now >= occurrence.EndAt)
-                throw new InvalidOperationException(
-                    "Check-in is allowed only during the session time.");
-
+            // The employee must belong to the ticket's venue.
             var venue = await _db.Venues
                 .AsNoTracking()
-                .FirstOrDefaultAsync(x => x.Id == booking.VenueId);
+                .FirstOrDefaultAsync(x => x.Id == venueId);
 
             if (venue == null)
                 throw new InvalidOperationException("Venue not found.");
@@ -109,25 +183,26 @@ namespace SmartVenue.Business.Services.Visits
             var employee = await _db.VenueEmployees
                 .FirstOrDefaultAsync(x =>
                     x.UserId == _currentUser.UserId.Value &&
-                    x.VenueId == booking.VenueId &&
+                    x.VenueId == venueId &&
                     x.IsActive);
 
             if (employee == null)
                 throw new UnauthorizedAccessException(
                     "You are not an active employee of this venue.");
 
+            // Prevent the same ticket from having two simultaneous visits.
             var alreadyCheckedIn = await _db.Visits.AnyAsync(x =>
-                x.BookingId == booking.Id &&
+                x.QrTicketId == ticket.Id &&
                 x.Status == VisitStatus.InProgress);
 
             if (alreadyCheckedIn)
                 throw new InvalidOperationException(
-                    "This booking already has an active visit.");
+                    "This QR ticket already has an active visit.");
 
             var currentOccupancy =
-                await GetLatestOccupancyInternalAsync(booking.VenueId);
+                await GetLatestOccupancyInternalAsync(venueId);
 
-            var newOccupancy = currentOccupancy + booking.TotalPeople;
+            var newOccupancy = currentOccupancy + partySize;
 
             if (newOccupancy > venue.TotalCapacity)
                 throw new InvalidOperationException(
@@ -136,11 +211,18 @@ namespace SmartVenue.Business.Services.Visits
             var visit = new Visit
             {
                 QrTicketId = ticket.Id,
-                BookingId = booking.Id,
-                VenueId = booking.VenueId,
-                SessionOccurrenceId = occurrence.Id,
-                PartySize = booking.TotalPeople,
+
+                BookingId = bookingId,
+                CustomerSubscriptionId = isSubscription
+                    ? subscription!.Id
+                    : null,
+
+                VenueId = venueId,
+                SessionOccurrenceId = sessionOccurrenceId,
+
+                PartySize = partySize,
                 Status = VisitStatus.InProgress,
+
                 CheckInAt = now,
                 CheckedInByEmployeeId = employee.Id,
                 EntryMethod = EntryMethod.QrScan
@@ -148,23 +230,40 @@ namespace SmartVenue.Business.Services.Visits
 
             _db.Visits.Add(visit);
 
-            // Mark QR as used. It cannot be used again.
-            ticket.Status = TicketStatus.Used;
-
-            // Save visit and ticket status together.
-            await _db.SaveChangesAsync();
+            // Booking and Walk-In tickets are single-use.
+            // Subscription tickets remain active for future visits.
+            if (!isSubscription)
+            {
+                ticket.Status = TicketStatus.Used;
+            }
 
             var occupancyRecord = new OccupancyRecord
             {
-                VenueId = booking.VenueId,
+                VenueId = venueId,
                 VisitId = visit.Id,
                 OccupancyCount = newOccupancy,
-                Delta = visit.PartySize,
+                Delta = partySize,
                 RecordedAt = now
             };
 
             _db.OccupancyRecords.Add(occupancyRecord);
 
+            // Consume exactly one use for every successful subscription check-in.
+            if (isSubscription)
+            {
+                var consumed = await _subscriptionService
+                    .ConsumeSubscriptionUseAsync(
+                        subscription!.Id,
+                        venueId);
+
+                if (!consumed)
+                {
+                    throw new InvalidOperationException(
+                        "Could not consume the subscription use. Please try again.");
+                }
+            }
+
+            // Save visit, occupancy and subscription usage in the same transaction.
             await _db.SaveChangesAsync();
 
             await transaction.CommitAsync();
@@ -182,7 +281,6 @@ namespace SmartVenue.Business.Services.Visits
             await using var transaction =
                 await _db.Database.BeginTransactionAsync();
 
-            // Initial lookup to identify the venue.
             var visitLookup = await _db.Visits
                 .AsNoTracking()
                 .FirstOrDefaultAsync(x => x.Id == dto.VisitId);
@@ -192,7 +290,6 @@ namespace SmartVenue.Business.Services.Visits
 
             await LockVenueAsync(visitLookup.VenueId);
 
-            // Reload after acquiring the venue lock.
             var visit = await _db.Visits
                 .FirstOrDefaultAsync(x => x.Id == dto.VisitId);
 
@@ -321,8 +418,8 @@ namespace SmartVenue.Business.Services.Visits
 
         private async Task LockVenueAsync(int venueId)
         {
-            // A no-op UPDATE acquires an exclusive SQL Server row lock.
-            // The lock remains held until the current transaction ends.
+            // A no-op UPDATE acquires a SQL Server row lock.
+            // The lock is held until the current transaction ends.
             var affectedRows = await _db.Venues
                 .Where(x => x.Id == venueId)
                 .ExecuteUpdateAsync(setters =>

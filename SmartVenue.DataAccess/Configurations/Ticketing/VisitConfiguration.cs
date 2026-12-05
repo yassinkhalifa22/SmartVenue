@@ -65,7 +65,9 @@ namespace SmartVenue.DataAccess.Configurations.Ticketing
 
             // A visit comes from a booking or from a subscription.
             b.ToTable(t => t.HasCheckConstraint("CK_Visit_HasSource",
-                "[BookingId] IS NOT NULL OR [CustomerSubscriptionId] IS NOT NULL"));
+
+            "([BookingId] IS NOT NULL AND [CustomerSubscriptionId] IS NULL) OR " +
+            "([BookingId] IS NULL AND [CustomerSubscriptionId] IS NOT NULL)"));
         }
     }
 }

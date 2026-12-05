@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Text;
 
+
 namespace SmartVenue.Business.DTOs.Ticketing
 {
     public class QrTicketDto
@@ -10,7 +11,8 @@ namespace SmartVenue.Business.DTOs.Ticketing
 
         public int? BookingId { get; set; }
 
-        // The original token returned only when the ticket is generated.
+        public int? CustomerSubscriptionId { get; set; }
+
         public string Token { get; set; } = string.Empty;
 
         public string Status { get; set; } = string.Empty;
