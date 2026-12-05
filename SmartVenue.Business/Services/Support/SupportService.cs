@@ -103,19 +103,23 @@ namespace SmartVenue.Business.Services.Support
             int ticketId)
         {
             var userId = RequireUserId();
+
             var ticket = await _context.SupportTickets
                 .AsNoTracking()
                 .Include(t => t.Messages)
+                .Include(t => t.Attachments)
                 .FirstOrDefaultAsync(t => t.Id == ticketId);
 
             if (ticket == null)
                 return null;
 
             var isCreator = ticket.CreatedByUserId == userId;
+            var canManage = await CanManageAsync(ticket, userId);
 
-            if (!isCreator && !await CanManageAsync(ticket, userId))
+            if (!isCreator && !canManage)
                 throw new UnauthorizedAccessException(
-                    "You are not allowed to access this ticket.");
+                    "You are not allowed to view this ticket.");
+
             return await MapWithMessagesAsync(ticket, ticket.Messages);
         }
         //get all support tickets created by current user
@@ -583,6 +587,22 @@ namespace SmartVenue.Business.Services.Support
                 Body = m.Body,
                 CreatedAt = m.CreatedAt
             }).ToList();
+
+                    dto.Attachments = ticket.Attachments
+            .OrderBy(a => a.CreatedAt)
+            .Select(a => new SupportAttachmentDto
+            {
+                Id = a.Id,
+                TicketId = a.TicketId,
+                MessageId = a.MessageId,
+                FileName = a.FileName,
+                StoragePath = a.StoragePath,
+                ContentType = a.ContentType,
+                SizeBytes = a.SizeBytes,
+                UploadedByUserId = a.UploadedByUserId,
+                CreatedAt = a.CreatedAt
+            })
+            .ToList();
             return dto;
         }
     }

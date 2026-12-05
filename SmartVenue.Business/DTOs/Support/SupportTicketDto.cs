@@ -25,5 +25,6 @@ namespace SmartVenue.Business.DTOs.Support
         public DateTime? ResolvedAt { get; set; }
 
         public List<SupportMessageDto> Messages { get; set; } = new();
+        public List<SupportAttachmentDto> Attachments { get; set; } = new();
     }
 }
