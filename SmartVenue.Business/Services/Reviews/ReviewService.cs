@@ -22,7 +22,7 @@ namespace SmartVenue.Business.Services.Reviews
 
         public ReviewService(
             IAppDbContext context,
-            ICurrentUserService currentUser),
+            ICurrentUserService currentUser,
             IVenueManagementService venueManagementService)
         {
             _context = context;
