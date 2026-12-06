@@ -23,4 +23,8 @@
     <ProjectReference Include="..\SmartVenue.DataAccess\SmartVenue.DataAccess.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Folder Include="Views\CustomerSubscription\" />
+  </ItemGroup>
+
 </Project>

@@ -12,6 +12,8 @@ using SmartVenue.Business.Interfaces.Notifications;
 using SmartVenue.Business.Interfaces.Booking;
 using SmartVenue.Business.Interfaces.QrTickets;
 using SmartVenue.Business.Interfaces.Visits;
+using SmartVenue.Business.Interfaces.Subscriptions;
+
 
 using SmartVenue.Business.Services.Identity;
 using SmartVenue.Business.Services.Administration;
@@ -20,6 +22,7 @@ using SmartVenue.Business.Services.Ticketing;
 using SmartVenue.Business.Services.Notifications;
 using SmartVenue.Business.Services.Booking;
 using SmartVenue.Business.Services.Visits;
+using SmartVenue.Business.Services.Subscriptions;
 
 using SmartVenue.DataAccess.Context;
 using SmartVenue.DataAccess.Seed;
@@ -73,6 +76,11 @@ namespace SmartVenue.Web
             builder.Services.AddScoped<IVenueOnboardingService, VenueOnboardingService>();
             builder.Services.AddVenueServices();
             builder.Services.AddScoped<IPlatformDashboardService, PlatformDashboardService>();
+            builder.Services.AddScoped<IVenueEmployeeService, VenueEmployeeService>();
+
+            builder.Services.AddScoped<IWalkInService, WalkInService>();
+
+            builder.Services.AddScoped<ISubscriptionService, SubscriptionService>();
 
             // ---- Administration (V2 / Member 5) ----
             builder.Services.AddScoped<IAuditService, AuditService>();
@@ -89,6 +97,8 @@ namespace SmartVenue.Web
 
             // ---- Visits ----
             builder.Services.AddScoped<IVisitService, VisitService>();
+            // ---- Occupancy Adjustments ----
+            builder.Services.AddScoped<IOccupancyAdjustmentService, OccupancyAdjustmentService>();
 
             builder.Services.AddAuthorization(options =>
             {
