@@ -113,8 +113,26 @@
                     </label>
                 </div>
             </div>
+                       </div>
 
-            <div class="pt-2">
+        <div class="mt-4 flex items-start gap-3">
+            <input asp-for="RequiresPayment"
+                   type="checkbox"
+                   class="mt-1 h-4 w-4 rounded border-[#E2E8F0] text-[#0F766E]" />
+
+            <div>
+                <label asp-for="RequiresPayment"
+                       class="text-sm font-semibold text-[#0F172A]">
+                    Require payment before confirming booking
+                </label>
+                <p class="text-xs text-[#64748B] mt-1">
+                    When enabled, new bookings will remain pending until payment is confirmed.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <div class="pt-2">
                 <button type="submit" class="px-6 py-2.5 bg-[#3341C4] hover:bg-[#232F9A] text-white font-semibold text-sm rounded-[12px] transition shadow-xs flex items-center gap-2">
                     <i data-lucide="save" class="w-4 h-4"></i>
                     <span>Save Changes</span>

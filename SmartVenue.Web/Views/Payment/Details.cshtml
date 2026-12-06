@@ -1,0 +1,177 @@
+﻿
+@using SmartVenue.Business.Enums
+@model SmartVenue.Business.DTOs.Payments.PaymentDto
+
+@{
+    ViewData["Title"] = "Payment Details";
+
+    var isPaid = Model.Status == PaymentStatus.Paid;
+    var isPending = Model.Status == PaymentStatus.Pending;
+}
+
+<div class="min-h-screen bg-slate-50 py-10 px-4">
+    <div class="max-w-3xl mx-auto">
+
+        <div class="text-center mb-8">
+            <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl @(isPaid ? "bg-emerald-100 text-emerald-600" : "bg-blue-100 text-blue-600") mb-4">
+                <i data-lucide="credit-card" class="w-8 h-8"></i>
+            </div>
+
+            <h1 class="text-3xl font-bold text-slate-900">
+                Payment Details
+            </h1>
+
+            <p class="text-slate-500 mt-2">
+                Review your transaction and payment status.
+            </p>
+        </div>
+
+        @if (TempData["PaymentSuccess"] != null)
+        {
+            <div class="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-700">
+                @TempData["PaymentSuccess"]
+            </div>
+        }
+
+        @if (TempData["PaymentError"] != null)
+        {
+            <div class="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-red-700">
+                @TempData["PaymentError"]
+            </div>
+        }
+
+        <div class="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
+
+            <div class="p-6 md:p-8 border-b border-slate-100">
+                <div class="flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                        <p class="text-sm text-slate-500 mb-1">Payment Code</p>
+                        <p class="font-semibold text-slate-900 break-all">
+                            @Model.PaymentCode
+                        </p>
+                    </div>
+
+                    <span class="inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold
+                        @(isPaid ? "bg-emerald-100 text-emerald-700" : isPending ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-700")">
+                        <span class="w-2 h-2 rounded-full @(isPaid ? "bg-emerald-500" : isPending ? "bg-amber-500" : "bg-slate-500")"></span>
+                        @Model.Status
+                    </span>
+                </div>
+
+                <div class="mt-7 rounded-2xl bg-slate-50 p-6">
+                    <p class="text-sm text-slate-500">Total Amount</p>
+                    <p class="text-3xl font-bold text-slate-900 mt-1">
+                        @Model.Amount.ToString("N2")
+                        <span class="text-lg font-semibold text-slate-500">@Model.Currency</span>
+                    </p>
+                </div>
+            </div>
+
+            <div class="p-6 md:p-8">
+                <h2 class="text-lg font-bold text-slate-900 mb-5">
+                    Transaction Information
+                </h2>
+
+                <div class="space-y-4">
+                    <div class="flex justify-between gap-4 py-3 border-b border-slate-100">
+                        <span class="text-slate-500">Payment ID</span>
+                        <span class="font-semibold text-slate-900">@Model.Id</span>
+                    </div>
+
+                    @if (Model.BookingId.HasValue)
+                    {
+                        <div class="flex justify-between gap-4 py-3 border-b border-slate-100">
+                            <span class="text-slate-500">Booking ID</span>
+                            <span class="font-semibold text-slate-900">@Model.BookingId</span>
+                        </div>
+                    }
+
+                    @if (Model.CustomerSubscriptionId.HasValue)
+                    {
+                        <div class="flex justify-between gap-4 py-3 border-b border-slate-100">
+                            <span class="text-slate-500">Subscription ID</span>
+                            <span class="font-semibold text-slate-900">@Model.CustomerSubscriptionId</span>
+                        </div>
+                    }
+
+                    <div class="flex justify-between gap-4 py-3 border-b border-slate-100">
+                        <span class="text-slate-500">Payment Method</span>
+                        <span class="font-semibold text-slate-900">@Model.Method</span>
+                    </div>
+
+                    <div class="flex justify-between gap-4 py-3 border-b border-slate-100">
+                        <span class="text-slate-500">Created At</span>
+                        <span class="font-semibold text-slate-900 text-right">
+                            @Model.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd hh:mm tt")
+                        </span>
+                    </div>
+
+                    <div class="flex justify-between gap-4 py-3">
+                        <span class="text-slate-500">Paid At</span>
+                        <span class="font-semibold text-slate-900 text-right">
+                            @(Model.PaidAt.HasValue
+                                ? Model.PaidAt.Value.ToLocalTime().ToString("yyyy-MM-dd hh:mm tt")
+                                : "Not paid yet")
+                        </span>
+                    </div>
+                </div>
+
+                @if (Model.Method == PaymentMethod.Simulated &&
+                     Model.Status == PaymentStatus.Pending)
+                {
+                    <div class="mt-7 pt-6 border-t border-slate-100">
+                        <div class="rounded-xl bg-amber-50 border border-amber-200 p-4 mb-5">
+                            <p class="text-sm text-amber-800">
+                                Your payment is still pending. Confirm the simulated payment to complete your transaction.
+                            </p>
+                        </div>
+
+                        <form asp-controller="Payment"
+                              asp-action="Confirm"
+                              asp-route-id="@Model.Id"
+                              method="post">
+
+                            <button type="submit"
+                                    class="w-full flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold py-4 transition">
+                                <i data-lucide="shield-check" class="w-5 h-5"></i>
+                                Confirm Simulated Payment
+                            </button>
+                        </form>
+                    </div>
+                }
+
+                @if (isPaid)
+                {
+                    <div class="mt-7 rounded-xl bg-emerald-50 border border-emerald-200 p-5">
+                        <div class="flex items-center gap-3 text-emerald-700">
+                            <i data-lucide="check-circle" class="w-6 h-6"></i>
+                            <p class="font-semibold">Payment completed successfully!</p>
+                        </div>
+
+                        @if (Model.BookingId.HasValue)
+                        {
+                            <p class="text-sm text-emerald-700 mt-2">
+                                Your booking payment is complete. Your QR ticket should now be available.
+                            </p>
+                        }
+                        else if (Model.CustomerSubscriptionId.HasValue)
+                        {
+                            <p class="text-sm text-emerald-700 mt-2">
+                                Your subscription payment is complete. Check My Subscriptions to view its status.
+                            </p>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="text-center mt-6">
+            <a asp-controller="Subscription"
+               asp-action="MySubscriptions"
+               class="text-sm font-semibold text-blue-600 hover:text-blue-700">
+                View My Subscriptions
+            </a>
+        </div>
+
+    </div>
+</div>

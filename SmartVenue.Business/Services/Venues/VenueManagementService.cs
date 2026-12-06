@@ -146,8 +146,13 @@ namespace SmartVenue.Business.Services.Venues
                 AverageRating = venue.AverageRating,
                 ReviewCount = venue.ReviewCount,
                 InsideNow = insideNow,
-                Policy = venue.Policy == null ? null : MapPolicyDto(venue.Policy),
-                Partnership = venue.Partnership == null ? null : MapPartnershipDto(venue.Partnership),
+                Policy = venue.Policy == null ? null : new VenuePolicyDto
+                {
+                    VenueId = venue.Policy.VenueId,
+                    CancellationCutoffMinutes = venue.Policy.CancellationCutoffMinutes,
+                    MaxPartySize = venue.Policy.MaxPartySize,
+                    RequiresPayment = venue.Policy.RequiresPayment
+                },
                 Images = venue.Images.OrderBy(i => i.SortOrder).Select(i => new VenueImageDto
                 {
                     Id = i.Id,
@@ -255,7 +260,13 @@ namespace SmartVenue.Business.Services.Venues
             if (policy == null)
                 return null;
 
-            return MapPolicyDto(policy);
+            return new VenuePolicyDto
+            {
+                VenueId = policy.VenueId,
+                CancellationCutoffMinutes = policy.CancellationCutoffMinutes,
+                MaxPartySize = policy.MaxPartySize,
+                RequiresPayment = policy.RequiresPayment
+            };
         }
 
         public async Task<VenuePolicyDto> UpdateVenuePolicyAsync(int venueId, VenuePolicyDto dto)
@@ -271,10 +282,6 @@ namespace SmartVenue.Business.Services.Venues
                     CancellationCutoffMinutes = dto.CancellationCutoffMinutes,
                     MaxPartySize = dto.MaxPartySize,
                     RequiresPayment = dto.RequiresPayment,
-                    HoldMinutes = dto.HoldMinutes,
-                    WaitingListOfferMinutes = dto.WaitingListOfferMinutes,
-                    AllowReviews = dto.AllowReviews,
-                    ShowPublicOccupancy = dto.ShowPublicOccupancy,
                     CreatedAt = DateTime.UtcNow,
                     CreatedBy = _currentUser.UserId
                 };
@@ -291,11 +298,18 @@ namespace SmartVenue.Business.Services.Venues
                 policy.ShowPublicOccupancy = dto.ShowPublicOccupancy;
                 policy.UpdatedAt = DateTime.UtcNow;
                 policy.UpdatedBy = _currentUser.UserId;
+                policy.RequiresPayment = dto.RequiresPayment;
             }
 
             await _context.SaveChangesAsync();
 
-            return MapPolicyDto(policy);
+            return new VenuePolicyDto
+            {
+                VenueId = policy.VenueId,
+                CancellationCutoffMinutes = policy.CancellationCutoffMinutes,
+                MaxPartySize = policy.MaxPartySize,
+                RequiresPayment = policy.RequiresPayment
+            };
         }
 
         public async Task<List<VenueDto>> GetVenuesByOwnerAsync(int ownerId)

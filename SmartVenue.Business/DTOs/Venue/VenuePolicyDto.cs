@@ -11,11 +11,6 @@ namespace SmartVenue.Business.DTOs.Venue
 
         [Range(1, 100, ErrorMessage = "Max party size must be between 1 and 100")]
         public int MaxPartySize { get; set; } = 10;
-
         public bool RequiresPayment { get; set; }
-        public int HoldMinutes { get; set; } = 15;
-        public int WaitingListOfferMinutes { get; set; } = 10;
-        public bool AllowReviews { get; set; } = true;
-        public bool ShowPublicOccupancy { get; set; } = true;
     }
 }

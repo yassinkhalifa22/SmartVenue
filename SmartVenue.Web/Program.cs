@@ -1,6 +1,11 @@
 
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using SmartVenue.Business.Interfaces.Payments;
+using SmartVenue.Business.Services.Payments;
+using SmartVenue.Business.Interfaces.Subscriptions;
+using SmartVenue.Business.Services.Subscriptions;
+
 using SmartVenue.Business.Constants;
 using SmartVenue.Business.Entities.Identity;
 using SmartVenue.Business.Interfaces;
@@ -101,6 +106,10 @@ namespace SmartVenue.Web
 
             // ---- Booking ----
             builder.Services.AddScoped<IBookingService, BookingService>();
+            // ---- Payments ----
+            builder.Services.AddScoped<IPaymentService, PaymentService>();
+            // ---- Subscriptions ----
+            builder.Services.AddScoped<ISubscriptionService, SubscriptionService>();
             // ---- QR Tickets ----
             builder.Services.AddScoped<IQrTicketService, QrTicketService>();
 

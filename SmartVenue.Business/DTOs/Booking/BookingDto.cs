@@ -1,4 +1,5 @@
-﻿namespace SmartVenue.Business.DTOs.Booking
+﻿
+namespace SmartVenue.Business.DTOs.Booking
 {
     public class BookingDto
     {
@@ -15,7 +16,13 @@
         public decimal TotalAmount { get; set; }
 
         public string Status { get; set; } = string.Empty;
+        public string Source { get; set; } = string.Empty;
+
         public DateTime BookingDate { get; set; }
+        public DateTime? HoldExpiresAt { get; set; }
+
+        public string? WalkInName { get; set; }
+        public string? WalkInPhone { get; set; }
 
         public int? QrTicketId { get; set; }
         public string? QrTicketStatus { get; set; }
