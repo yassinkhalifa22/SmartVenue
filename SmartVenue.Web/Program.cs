@@ -1,29 +1,32 @@
 
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-
 using SmartVenue.Business.Constants;
 using SmartVenue.Business.Entities.Identity;
 using SmartVenue.Business.Interfaces;
-using SmartVenue.Business.Interfaces.Venues;
 using SmartVenue.Business.Interfaces.Administration;
+using SmartVenue.Business.Interfaces.Booking;
 using SmartVenue.Business.Interfaces.Identity;
 using SmartVenue.Business.Interfaces.Notifications;
-using SmartVenue.Business.Interfaces.Booking;
 using SmartVenue.Business.Interfaces.QrTickets;
+using SmartVenue.Business.Interfaces.Support;
+using SmartVenue.Business.Interfaces.Reviews;
+using SmartVenue.Business.Interfaces.Venues;
 using SmartVenue.Business.Interfaces.Visits;
 using SmartVenue.Business.Interfaces.Subscriptions;
-
-
-using SmartVenue.Business.Services.Identity;
+using SmartVenue.Business.Interfaces.WaitingList;
 using SmartVenue.Business.Services.Administration;
-using SmartVenue.Business.Services.Venues;
-using SmartVenue.Business.Services.Ticketing;
-using SmartVenue.Business.Services.Notifications;
 using SmartVenue.Business.Services.Booking;
+using SmartVenue.Business.Services.Identity;
+using SmartVenue.Business.Services.Notifications;
+using SmartVenue.Business.Services.Support;
+using SmartVenue.Business.Services.Reviews;
+using SmartVenue.Business.Services.Ticketing;
+using SmartVenue.Business.Services.Venues;
 using SmartVenue.Business.Services.Visits;
 using SmartVenue.Business.Services.Subscriptions;
 
+using SmartVenue.Business.Services.WaitingList;
 using SmartVenue.DataAccess.Context;
 using SmartVenue.DataAccess.Seed;
 using SmartVenue.Web.Extensions;
@@ -86,12 +89,18 @@ namespace SmartVenue.Web
             builder.Services.AddScoped<IAuditService, AuditService>();
             builder.Services.AddScoped<IUserManagementService, UserManagementService>();
             builder.Services.AddScoped<IPlatformAdminService, PlatformAdminService>();
-
+            
+            // ---- Notifications ----
             builder.Services.AddScoped<INotificationService, NotificationService>();
+            // ---- Support ----
+            builder.Services.AddScoped<ISupportService, SupportService>();
+            // ---- Reviews ----
+            builder.Services.AddScoped<IReviewService, ReviewService>();
+            // ---- Waiting List ----
+            builder.Services.AddScoped<IWaitingListService, WaitingListService>();
 
             // ---- Booking ----
             builder.Services.AddScoped<IBookingService, BookingService>();
-
             // ---- QR Tickets ----
             builder.Services.AddScoped<IQrTicketService, QrTicketService>();
 
