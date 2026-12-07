@@ -14,6 +14,11 @@ namespace SmartVenue.Web.Services
             _httpContextAccessor = httpContextAccessor;
         }
 
+        public bool IsInRole(string role)
+        {
+            return _httpContextAccessor.HttpContext?.User?.IsInRole(role) ?? false;
+        }
+
         public int? UserId
         {
             get

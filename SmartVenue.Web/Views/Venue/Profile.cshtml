@@ -96,48 +96,62 @@
             </div>
 
             <!-- Public Visibility & Crowd Display Settings -->
+            <!-- Public Visibility & Crowd Display Settings -->
             <div class="pt-4 border-t border-[#E2E8F0] space-y-4">
-                <h3 class="text-base font-bold text-[#0F172A]">Public Display &amp; Reviews Policy</h3>
+
+                <h3 class="text-base font-bold text-[#0F172A]">
+                    Public Display &amp; Reviews Policy
+                </h3>
+
                 <div class="grid sm:grid-cols-3 gap-4">
+
                     <label class="flex items-center gap-2.5 p-3 rounded-[12px] border border-[#E2E8F0] bg-[#F6F7FB] cursor-pointer">
-                        <input asp-for="ShowPublicOccupancy" type="checkbox" class="rounded text-[#3341C4]" />
-                        <span class="text-xs font-semibold text-[#0F172A]">Show live headcount publicly</span>
+                        <input asp-for="ShowPublicOccupancy"
+                               type="checkbox"
+                               class="rounded text-[#3341C4]" />
+
+                        <span class="text-xs font-semibold text-[#0F172A]">
+                            Show live headcount publicly
+                        </span>
                     </label>
+
                     <label class="flex items-center gap-2.5 p-3 rounded-[12px] border border-[#E2E8F0] bg-[#F6F7FB] cursor-pointer">
-                        <input asp-for="AllowReviews" type="checkbox" class="rounded text-[#3341C4]" />
-                        <span class="text-xs font-semibold text-[#0F172A]">Allow customer reviews</span>
+                        <input asp-for="AllowReviews"
+                               type="checkbox"
+                               class="rounded text-[#3341C4]" />
+
+                        <span class="text-xs font-semibold text-[#0F172A]">
+                            Allow customer reviews
+                        </span>
                     </label>
+
                     <label class="flex items-center gap-2.5 p-3 rounded-[12px] border border-[#E2E8F0] bg-[#F6F7FB] cursor-pointer">
-                        <input asp-for="RequiresPayment" type="checkbox" class="rounded text-[#3341C4]" />
-                        <span class="text-xs font-semibold text-[#0F172A]">Require online payment</span>
+                        <input asp-for="RequiresPayment"
+                               type="checkbox"
+                               class="rounded text-[#3341C4]" />
+
+                        <span class="text-xs font-semibold text-[#0F172A]">
+                            Require online payment
+                        </span>
                     </label>
+
                 </div>
             </div>
-                       </div>
 
-        <div class="mt-4 flex items-start gap-3">
-            <input asp-for="RequiresPayment"
-                   type="checkbox"
-                   class="mt-1 h-4 w-4 rounded border-[#E2E8F0] text-[#0F766E]" />
+            <!-- Save Button -->
+            <div class="pt-2">
 
-            <div>
-                <label asp-for="RequiresPayment"
-                       class="text-sm font-semibold text-[#0F172A]">
-                    Require payment before confirming booking
-                </label>
-                <p class="text-xs text-[#64748B] mt-1">
-                    When enabled, new bookings will remain pending until payment is confirmed.
-                </p>
-            </div>
-        </div>
-    </div>
+                <button type="submit"
+                        class="px-6 py-2.5 bg-[#3341C4] hover:bg-[#232F9A] text-white font-semibold text-sm rounded-[12px] transition shadow-xs flex items-center gap-2">
 
-    <div class="pt-2">
-                <button type="submit" class="px-6 py-2.5 bg-[#3341C4] hover:bg-[#232F9A] text-white font-semibold text-sm rounded-[12px] transition shadow-xs flex items-center gap-2">
                     <i data-lucide="save" class="w-4 h-4"></i>
+
                     <span>Save Changes</span>
+
                 </button>
+
             </div>
+
         </form>
 
         <!-- Venue Images Management Section -->

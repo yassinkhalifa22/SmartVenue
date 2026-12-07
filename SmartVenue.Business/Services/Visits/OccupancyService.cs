@@ -154,7 +154,7 @@ namespace SmartVenue.Business.Services.Visits
             // The adjustment is made by CLOSING the visit: the number stays the sum of open visits.
             visit.Status = VisitStatus.Completed;
             visit.CheckOutAt = now;
-            visit.CheckedOutByUserId = userId;
+            visit.CheckedInByEmployeeId = userId;
             visit.ExitMethod = ExitMethod.StaffAdjustment;
             visit.UpdatedAt = now;
             visit.UpdatedBy = userId;

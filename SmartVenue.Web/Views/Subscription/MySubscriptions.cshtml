@@ -1,5 +1,4 @@
-﻿
-@model List<SmartVenue.Business.DTOs.Subscriptions.CustomerSubscriptionDto>
+﻿@model List<SmartVenue.Business.DTOs.Subscriptions.SubscriptionDto>
 
 @{
     ViewData["Title"] = "My Subscriptions";
@@ -50,8 +49,8 @@
 
                         <span class="px-3 py-1 rounded-full text-xs font-semibold
                             @(subscription.Status == "Active" ? "bg-green-100 text-green-700" :
-                              subscription.Status == "PendingPayment" ? "bg-amber-100 text-amber-700" :
-                              "bg-slate-100 text-slate-600")">
+  subscription.Status == "PendingPayment" ? "bg-amber-100 text-amber-700" :
+  "bg-slate-100 text-slate-600")">
                             @subscription.Status
                         </span>
                     </div>

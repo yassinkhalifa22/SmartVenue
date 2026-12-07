@@ -26,7 +26,9 @@ using SmartVenue.Business.Services.Identity;
 using SmartVenue.Business.Services.Notifications;
 using SmartVenue.Business.Services.Support;
 using SmartVenue.Business.Services.Reviews;
-using SmartVenue.Business.Services.Ticketing;
+using SmartVenue.Business.Services.QrTickets;
+using SmartVenue.Business.Interfaces.Visits;
+using SmartVenue.Business.Common;
 using SmartVenue.Business.Services.Venues;
 using SmartVenue.Business.Services.Visits;
 using SmartVenue.Business.Services.Subscriptions;
@@ -88,13 +90,16 @@ namespace SmartVenue.Web
 
             builder.Services.AddScoped<IWalkInService, WalkInService>();
 
-            builder.Services.AddScoped<ISubscriptionService, SubscriptionService>();
+            // Modules that call each other (Booking <-> WaitingList, Venues <-> Booking/Payments/Access)
+            // inject Lazy<IService>; this registration resolves it from the container on first use.
+            builder.Services.AddTransient(typeof(Lazy<>), typeof(LazyServiceResolver<>));
 
             // ---- Administration (V2 / Member 5) ----
             builder.Services.AddScoped<IAuditService, AuditService>();
             builder.Services.AddScoped<IUserManagementService, UserManagementService>();
             builder.Services.AddScoped<IPlatformAdminService, PlatformAdminService>();
-            
+            builder.Services.AddScoped<IPlatformSettingsReader, PlatformSettingsReader>();
+
             // ---- Notifications ----
             builder.Services.AddScoped<INotificationService, NotificationService>();
             // ---- Support ----
@@ -115,8 +120,8 @@ namespace SmartVenue.Web
 
             // ---- Visits ----
             builder.Services.AddScoped<IVisitService, VisitService>();
-            // ---- Occupancy Adjustments ----
-            builder.Services.AddScoped<IOccupancyAdjustmentService, OccupancyAdjustmentService>();
+            // ---- Occupancy (sum of open visits + manual adjustment) ----
+            builder.Services.AddScoped<IOccupancyService, OccupancyService>();
 
             builder.Services.AddAuthorization(options =>
             {
