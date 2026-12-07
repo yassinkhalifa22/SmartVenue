@@ -4,6 +4,7 @@ namespace SmartVenue.Business.DTOs.Booking
     public class BookingDto
     {
         public int BookingId { get; set; }
+        public int? CustomerId { get; set; }
         public string BookingCode { get; set; } = string.Empty;
 
         public int VenueId { get; set; }

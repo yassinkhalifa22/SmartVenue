@@ -15,5 +15,7 @@
         public int ExpiredBookings { get; set; }
 
         public int NoShowBookings { get; set; }
+
+        public int WalkInBookings { get; set; }
     }
 }

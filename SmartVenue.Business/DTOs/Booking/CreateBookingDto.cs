@@ -1,4 +1,6 @@
-﻿namespace SmartVenue.Business.DTOs.Booking
+﻿using SmartVenue.Business.Enums;
+
+namespace SmartVenue.Business.DTOs.Booking
 {
     public class CreateBookingDto
     {
@@ -7,6 +9,13 @@
         public int SessionOccurrenceId { get; set; }
 
         public List<CreateBookingItemDto> Items { get; set; } = new();
+
+        public BookingSource Source { get; set; } = BookingSource.Online;
+        public string? WalkInName { get; set; }
+        public string? WalkInPhone { get; set; }
+
+  
+        public int? HoldMinutesOverride { get; set; }
     }
 
     public class CreateBookingItemDto

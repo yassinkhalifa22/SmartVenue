@@ -118,11 +118,9 @@ namespace SmartVenue.Web.Controllers.Venue
                 TotalCapacity = venue.TotalCapacity,
                 CancellationCutoffMinutes = policy?.CancellationCutoffMinutes ?? 60,
                 MaxPartySize = policy?.MaxPartySize ?? 10,
-                RequiresPayment = policy?.RequiresPayment ?? false
-                MaxPartySize = policy?.MaxPartySize ?? 10,
+                RequiresPayment = policy?.RequiresPayment ?? false,
                 ShowPublicOccupancy = policy?.ShowPublicOccupancy ?? true,
                 AllowReviews = policy?.AllowReviews ?? true,
-                RequiresPayment = policy?.RequiresPayment ?? false
             };
 
             ViewBag.Venue = venue;
@@ -166,11 +164,8 @@ namespace SmartVenue.Web.Controllers.Venue
                 VenueId = model.VenueId,
                 CancellationCutoffMinutes = model.CancellationCutoffMinutes,
                 MaxPartySize = model.MaxPartySize,
-                RequiresPayment = model.RequiresPayment
-                MaxPartySize = model.MaxPartySize,
-                ShowPublicOccupancy = model.ShowPublicOccupancy,
-                AllowReviews = model.AllowReviews,
                 RequiresPayment = model.RequiresPayment,
+                AllowReviews = model.AllowReviews,
                 HoldMinutes = existingPolicy?.HoldMinutes ?? 15,
                 WaitingListOfferMinutes = existingPolicy?.WaitingListOfferMinutes ?? 10
             };

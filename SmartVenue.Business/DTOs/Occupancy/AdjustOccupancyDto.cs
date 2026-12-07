@@ -11,7 +11,7 @@ namespace SmartVenue.Business.DTOs.Occupancy
         public int VenueId { get; set; }
 
         [Required]
-        public int Delta { get; set; }
+        public int VisitId { get; set; }
 
         [Required]
         [StringLength(500, MinimumLength = 3)]

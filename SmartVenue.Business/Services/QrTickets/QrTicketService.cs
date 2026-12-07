@@ -7,21 +7,26 @@ using SmartVenue.Business.DTOs.Ticketing;
 using SmartVenue.Business.Entities.Ticketing;
 using SmartVenue.Business.Enums;
 using SmartVenue.Business.Interfaces;
+using SmartVenue.Business.Constants;
 using SmartVenue.Business.Interfaces.QrTickets;
+using SmartVenue.Business.Interfaces.Venues;
 
-namespace SmartVenue.Business.Services.Ticketing
+namespace SmartVenue.Business.Services.QrTickets
 {
     public class QrTicketService : IQrTicketService
     {
         private readonly IAppDbContext _context;
         private readonly ICurrentUserService _currentUser;
+        private readonly IVenueEmployeeService _employees;
 
         public QrTicketService(
             IAppDbContext context,
-            ICurrentUserService currentUser)
+            ICurrentUserService currentUser,
+            IVenueEmployeeService employees)
         {
             _context = context;
             _currentUser = currentUser;
+            _employees = employees;
         }
 
         // Generate Booking / Walk-In QR Ticket
@@ -75,8 +80,57 @@ namespace SmartVenue.Business.Services.Ticketing
                 throw new InvalidOperationException(
                     "QR Ticket can only be generated for confirmed bookings.");
 
+            return await IssueBookingTicketAsync(
+                booking.Id, booking.VenueId, booking.Source, userId.Value);
+        }
+
+        // Generate the QR for an online booking that has just been paid.
+        // Called by PaymentService INSIDE the payment transaction (Booking -> Access contract).
+        public async Task<QrTicketDto> GenerateQrTicketForPaymentAsync(int bookingId)
+        {
+            var userId = _currentUser.UserId;
+
+            if (userId == null)
+                throw new UnauthorizedAccessException(
+                    "You must be logged in.");
+
+            var booking = await _context.Bookings
+                .FirstOrDefaultAsync(b => b.Id == bookingId);
+
+            if (booking == null)
+                throw new InvalidOperationException("Booking not found.");
+
+            if (booking.Source != BookingSource.Online)
+                throw new InvalidOperationException(
+                    "Walk-In tickets are issued by the Walk-In flow.");
+
+            if (booking.Status != BookingStatus.Confirmed)
+                throw new InvalidOperationException(
+                    "QR Ticket can only be generated for confirmed bookings.");
+
+            // The customer who paid, or whoever confirmed the cash (owner / employee / admin).
+            var allowed =
+                booking.CustomerId == userId.Value ||
+                _currentUser.IsInRole(AppRoles.PlatformAdmin) ||
+                await _employees.HasPermissionAsync(
+                    userId.Value, booking.VenueId, "CanConfirmCashPayments");
+
+            if (!allowed)
+                throw new UnauthorizedAccessException(
+                    "You are not allowed to generate a QR ticket for this booking.");
+
+            return await IssueBookingTicketAsync(
+                booking.Id, booking.VenueId, booking.Source, userId.Value);
+        }
+
+        private async Task<QrTicketDto> IssueBookingTicketAsync(
+            int bookingId,
+            int venueId,
+            BookingSource source,
+            int userId)
+        {
             var existingTicket = await _context.QrTickets
-                .AnyAsync(t => t.BookingId == booking.Id);
+                .AnyAsync(t => t.BookingId == bookingId);
 
             if (existingTicket)
                 throw new InvalidOperationException(
@@ -87,9 +141,9 @@ namespace SmartVenue.Business.Services.Ticketing
 
             var ticket = new QrTicket
             {
-                BookingId = booking.Id,
-                VenueId = booking.VenueId,
-                TicketType = booking.Source == BookingSource.WalkIn
+                BookingId = bookingId,
+                VenueId = venueId,
+                TicketType = source == BookingSource.WalkIn
                     ? TicketType.WalkIn
                     : TicketType.Booking,
                 TicketCodeHash = GenerateTokenHash(token),
@@ -415,28 +469,13 @@ namespace SmartVenue.Business.Services.Ticketing
             return true;
         }
 
-        // Check whether current user is venue owner or authorized employee.
-        private async Task<bool> CanManageWalkInTicketAsync(
+        // Owner (implicit) or an active employee with CanRegisterWalkIn.
+        private Task<bool> CanManageWalkInTicketAsync(
             int userId,
             int venueId)
         {
-            var venue = await _context.Venues
-                .AsNoTracking()
-                .FirstOrDefaultAsync(v => v.Id == venueId);
-
-            if (venue == null)
-                return false;
-
-            if (venue.OwnerId == userId)
-                return true;
-
-            return await _context.VenueEmployees
-                .AsNoTracking()
-                .AnyAsync(e =>
-                    e.UserId == userId &&
-                    e.VenueId == venueId &&
-                    e.IsActive &&
-                    e.CanRegisterWalkIn);
+            return _employees.HasPermissionAsync(
+                userId, venueId, "CanRegisterWalkIn");
         }
 
         // Generate secure random token.

@@ -19,5 +19,6 @@ namespace SmartVenue.Business.DTOs.VenueEmployee
         public bool CanRegisterWalkIn { get; set; }
 
         public bool CanAdjustOccupancy { get; set; }
+        public bool CanConfirmCashPayments { get; set; }
     }
 }

@@ -23,6 +23,11 @@ namespace SmartVenue.Business.DTOs.Venue
         public decimal AverageRating { get; set; }
         public int ReviewCount { get; set; }
         public int InsideNow { get; set; }
+        public int CrowdedThresholdPct { get; set; } = 70;
+        public int FullThresholdPct { get; set; } = 90;
+        /// <summary>Available | Crowded | Full.</summary>
+        public string CrowdStatus => OccupancyPercentage >= FullThresholdPct ? "Full"
+            : OccupancyPercentage >= CrowdedThresholdPct ? "Crowded" : "Available";
         public int OccupancyPercentage => TotalCapacity > 0 ? (int)System.Math.Round((double)InsideNow / TotalCapacity * 100) : 0;
 
         public VenuePolicyDto? Policy { get; set; }
