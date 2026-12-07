@@ -104,7 +104,7 @@ namespace SmartVenue.Web.Controllers.Venue
             if (error != null) return error;
             if (venue == null) return RedirectToAction(nameof(Index));
 
-            var policy = await _venueManagementService.GetVenuePolicyAsync(venue.Id);
+            var policy = await _catalogService.GetVenuePolicyAsync(venue.Id);
 
             var vm = new VenueProfileEditViewModel
             {
@@ -158,13 +158,14 @@ namespace SmartVenue.Web.Controllers.Venue
 
             await _venueManagementService.UpdateVenueAsync(model.VenueId, updateDto);
 
-            var existingPolicy = await _venueManagementService.GetVenuePolicyAsync(model.VenueId);
+            var existingPolicy = await _catalogService.GetVenuePolicyAsync(model.VenueId);
             var policyDto = new VenuePolicyDto
             {
                 VenueId = model.VenueId,
                 CancellationCutoffMinutes = model.CancellationCutoffMinutes,
                 MaxPartySize = model.MaxPartySize,
                 RequiresPayment = model.RequiresPayment,
+                ShowPublicOccupancy = model.ShowPublicOccupancy,
                 AllowReviews = model.AllowReviews,
                 HoldMinutes = existingPolicy?.HoldMinutes ?? 15,
                 WaitingListOfferMinutes = existingPolicy?.WaitingListOfferMinutes ?? 10
@@ -270,7 +271,7 @@ namespace SmartVenue.Web.Controllers.Venue
             if (error != null) return error;
             if (venue == null) return RedirectToAction(nameof(Index));
 
-            var plans = await _subscriptionService.GetVenuePlansAsync(venue.Id);
+            var plans = await _subscriptionService.GetSubscriptionPlansAsync(venue.Id);
             var offerings = await _catalogService.GetVenueOfferingsAsync(venue.Id);
 
             ViewBag.Venue = venue;
@@ -298,7 +299,7 @@ namespace SmartVenue.Web.Controllers.Venue
             try
             {
                 dto.VenueId = venue.Id;
-                await _subscriptionService.CreatePlanAsync(dto);
+                await _subscriptionService.CreateSubscriptionPlanAsync(dto);
 
                 TempData["SuccessMessage"] = "Subscription plan created successfully!";
             }
@@ -351,7 +352,7 @@ namespace SmartVenue.Web.Controllers.Venue
             if (error != null) return error;
             if (venue == null) return NotFound();
 
-            var plans = await _subscriptionService.GetVenuePlansAsync(venue.Id);
+            var plans = await _subscriptionService.GetSubscriptionPlansAsync(venue.Id);
             var plan = plans.FirstOrDefault(p => p.Id == planId);
 
             if (plan == null)
@@ -365,7 +366,7 @@ namespace SmartVenue.Web.Controllers.Venue
 
             return View(plan);
         }
-       
+
 
 
         // GET: /Venue/Sessions

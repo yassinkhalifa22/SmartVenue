@@ -73,7 +73,7 @@ namespace SmartVenue.Web.Controllers.Venue
             if (!ModelState.IsValid)
                 return View(dto);
 
-            await _employeeService.AddEmployeeAsync(dto);
+            await _employeeService.AddVenueEmployeeAsync(dto);
 
             TempData["SuccessMessage"] =
                 "Employee added successfully!";
@@ -98,7 +98,8 @@ namespace SmartVenue.Web.Controllers.Venue
                 IsActive = employee.IsActive,
                 CanScanTickets = employee.CanScanTickets,
                 CanRegisterWalkIn = employee.CanRegisterWalkIn,
-                CanAdjustOccupancy = employee.CanAdjustOccupancy
+                CanAdjustOccupancy = employee.CanAdjustOccupancy,
+                CanConfirmCashPayments = employee.CanConfirmCashPayments
             };
 
             ViewBag.EmployeeId = employee.Id;
@@ -125,7 +126,7 @@ namespace SmartVenue.Web.Controllers.Venue
                 return NotFound();
 
             var updated =
-                await _employeeService.UpdateEmployeeAsync(id, dto);
+                await _employeeService.UpdateVenueEmployeeAsync(id, dto);
 
             if (updated == null)
                 return NotFound();
@@ -150,7 +151,7 @@ namespace SmartVenue.Web.Controllers.Venue
                 return NotFound();
 
             var deactivated =
-                await _employeeService.DeactivateEmployeeAsync(id);
+                await _employeeService.DeactivateVenueEmployeeAsync(id);
 
             TempData[deactivated ? "SuccessMessage" : "ErrorMessage"] =
                 deactivated

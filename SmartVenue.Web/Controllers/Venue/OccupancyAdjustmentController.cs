@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SmartVenue.Business.Constants;
 using SmartVenue.Business.DTOs.Occupancy;
-using SmartVenue.Business.Interfaces.Venues;
+using SmartVenue.Business.Interfaces.Visits;
 using SmartVenue.Web.Extensions;
 
 namespace SmartVenue.Web.Controllers.Venue
@@ -11,26 +11,33 @@ namespace SmartVenue.Web.Controllers.Venue
     [Authorize(Policy = Policies.VenueStaff)]
     public class OccupancyAdjustmentController : Controller
     {
-        private readonly IOccupancyAdjustmentService _adjustmentService;
+        private readonly IOccupancyService _adjustmentService;
+        private readonly IVisitService _visitService;
 
         public OccupancyAdjustmentController(
-            IOccupancyAdjustmentService adjustmentService)
+            IOccupancyService adjustmentService,
+            IVisitService visitService)
         {
             _adjustmentService = adjustmentService;
+            _visitService = visitService;
         }
 
         [HttpGet]
-        public IActionResult Create(int venueId)
+        public async Task<IActionResult> Create(int venueId)
         {
             if (venueId <= 0)
                 return BadRequest();
 
-            var model = new AdjustOccupancyDto
+            try
             {
-                VenueId = venueId
-            };
+                ViewBag.ActiveVisits = await _visitService.GetActiveVisitsByVenueAsync(venueId);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Forbid();
+            }
 
-            return View(model);
+            return View(new AdjustOccupancyDto { VenueId = venueId });
         }
 
         [HttpPost]
@@ -38,7 +45,10 @@ namespace SmartVenue.Web.Controllers.Venue
         public async Task<IActionResult> Create(AdjustOccupancyDto dto)
         {
             if (!ModelState.IsValid)
+            {
+                ViewBag.ActiveVisits = await _visitService.GetActiveVisitsByVenueAsync(dto.VenueId);
                 return View(dto);
+            }
 
             try
             {
@@ -58,11 +68,13 @@ namespace SmartVenue.Web.Controllers.Venue
             catch (InvalidOperationException ex)
             {
                 ModelState.AddModelError(string.Empty, ex.Message);
+                ViewBag.ActiveVisits = await _visitService.GetActiveVisitsByVenueAsync(dto.VenueId);
                 return View(dto);
             }
             catch (ArgumentException ex)
             {
                 ModelState.AddModelError(string.Empty, ex.Message);
+                ViewBag.ActiveVisits = await _visitService.GetActiveVisitsByVenueAsync(dto.VenueId);
                 return View(dto);
             }
         }

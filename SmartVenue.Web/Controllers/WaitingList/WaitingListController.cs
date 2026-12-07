@@ -92,11 +92,6 @@ namespace SmartVenue.Web.Controllers.CustomerServices
                 await _waitingList.AcceptWaitingListOfferAsync(id);
                 TempData["Success"] = "Offer accepted.";
             }
-            catch (NotImplementedException)
-            {
-                // waiting for the booking Hold (Member 2)
-                TempData["Error"] = "Confirming an offer is not available yet. Please try again later.";
-            }
             catch (UnauthorizedAccessException)
             {
                 return Forbid();

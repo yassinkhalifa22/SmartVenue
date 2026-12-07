@@ -114,7 +114,7 @@ namespace SmartVenue.Web.Controllers.Venue
             }
 
             var occurrences = await _sessionService.GetUpcomingOccurrencesAsync(id, 7);
-            var subscriptionPlans = await _subscriptionService.GetVenuePlansAsync(id);
+            var subscriptionPlans = await _subscriptionService.GetSubscriptionPlansAsync(id);
 
             var vm = new VenueDetailsViewModel
             {

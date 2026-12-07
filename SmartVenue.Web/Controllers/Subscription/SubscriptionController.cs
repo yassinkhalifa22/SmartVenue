@@ -26,8 +26,8 @@ namespace SmartVenue.Web.Controllers.Subscription
             try
             {
                 var subscription =
-                    await _subscriptionService.CreateSubscriptionAsync(
-                        new CreateCustomerSubscriptionDto
+                    await _subscriptionService.SubscribeCustomerAsync(
+                        new CreateSubscriptionDto
                         {
                             PlanId = planId
                         });
@@ -48,10 +48,10 @@ namespace SmartVenue.Web.Controllers.Subscription
         public async Task<IActionResult> MySubscriptions()
         {
             var subscriptions =
-                await _subscriptionService.GetMySubscriptionsAsync();
+                await _subscriptionService.GetCustomerSubscriptionsAsync();
 
             return View(subscriptions);
         }
     }
-    
+
 }
