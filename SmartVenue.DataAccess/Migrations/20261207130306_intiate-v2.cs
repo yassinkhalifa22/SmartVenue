@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace SmartVenue.DataAccess.Migrations
 {
     /// <inheritdoc />
-    public partial class initial_DB_V2 : Migration
+    public partial class intiatev2 : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -327,7 +327,9 @@ namespace SmartVenue.DataAccess.Migrations
                     VenueId = table.Column<int>(type: "int", nullable: false),
                     IsActive = table.Column<bool>(type: "bit", nullable: false),
                     CanScanTickets = table.Column<bool>(type: "bit", nullable: false),
+                    CanRegisterWalkIn = table.Column<bool>(type: "bit", nullable: false),
                     CanAdjustOccupancy = table.Column<bool>(type: "bit", nullable: false),
+                    CanConfirmCashPayments = table.Column<bool>(type: "bit", nullable: false, defaultValue: false),
                     CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     CreatedBy = table.Column<int>(type: "int", nullable: true),
                     UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
@@ -1100,7 +1102,7 @@ namespace SmartVenue.DataAccess.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_Visits", x => x.Id);
-                    table.CheckConstraint("CK_Visit_HasSource", "[BookingId] IS NOT NULL OR [CustomerSubscriptionId] IS NOT NULL");
+                    table.CheckConstraint("CK_Visit_HasSource", "([BookingId] IS NOT NULL AND [CustomerSubscriptionId] IS NULL) OR ([BookingId] IS NULL AND [CustomerSubscriptionId] IS NOT NULL)");
                     table.ForeignKey(
                         name: "FK_Visits_Bookings_BookingId",
                         column: x => x.BookingId,

@@ -193,7 +193,13 @@ namespace SmartVenue.Business.Services.Venues
             if (endDate < startDate)
                 throw new ArgumentException("End date cannot be earlier than start date.");
 
+            var operatingHours = await _context.VenueOperatingHours
+                .AsNoTracking()
+                .Where(h => h.VenueId == session.VenueId)
+                .ToDictionaryAsync(h => h.DayOfWeek);
+
             var createdOccurrences = new List<SessionOccurrence>();
+            var skippedByHours = false;
             var currentDate = startDate;
 
             while (currentDate <= endDate)
@@ -202,6 +208,19 @@ namespace SmartVenue.Business.Services.Venues
 
                 if ((session.DaysOfWeek & dayFlag) == dayFlag)
                 {
+                    if (operatingHours.Count > 0)
+                    {
+                        if (!operatingHours.TryGetValue(currentDate.DayOfWeek, out var dayHours) ||
+                            dayHours.IsClosed ||
+                            (session.EndTime > session.StartTime &&
+                             (session.StartTime < dayHours.OpenTime || session.EndTime > dayHours.CloseTime)))
+                        {
+                            skippedByHours = true;
+                            currentDate = currentDate.AddDays(1);
+                            continue;
+                        }
+                    }
+
                     var startAt = currentDate.ToDateTime(session.StartTime);
                     var endAt = session.EndTime > session.StartTime
                         ? currentDate.ToDateTime(session.EndTime)
@@ -236,6 +255,11 @@ namespace SmartVenue.Business.Services.Venues
             if (createdOccurrences.Count > 0)
             {
                 await _context.SaveChangesAsync();
+            }
+            else if (skippedByHours)
+            {
+                throw new InvalidOperationException(
+                    "No occurrences were generated because the session times fall outside the venue's configured operating hours or on closed days.");
             }
 
             return createdOccurrences.Select(o => new SessionOccurrenceDto

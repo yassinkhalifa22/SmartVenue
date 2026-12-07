@@ -8,6 +8,7 @@ namespace SmartVenue.Business.Interfaces.Venues
     {
         Task<List<VenueListItemDto>> GetAllVenuesAsync();
         Task<List<VenueListItemDto>> SearchVenuesAsync(VenueSearchDto searchDto);
+        Task<List<VenueListItemDto>> SearchVenuesAsync(VenueSearchFilterDto filterDto);
         Task<VenueDetailsDto?> GetVenueDetailsAsync(int venueId);
     }
 }

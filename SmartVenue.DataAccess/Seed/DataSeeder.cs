@@ -156,7 +156,9 @@ namespace SmartVenue.DataAccess.Seed
                         VenueId = pool.Id,
                         IsActive = true,
                         CanScanTickets = true,
-                        CanAdjustOccupancy = true
+                        CanRegisterWalkIn = true,
+                        CanAdjustOccupancy = true,
+                        CanConfirmCashPayments = true
                     });
                 }
             }

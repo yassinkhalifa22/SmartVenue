@@ -12,8 +12,8 @@ using SmartVenue.DataAccess.Context;
 namespace SmartVenue.DataAccess.Migrations
 {
     [DbContext(typeof(SmartVenueDbContext))]
-    [Migration("20261203160015_initial_DB_V2")]
-    partial class initial_DB_V2
+    [Migration("20261207130306_intiate-v2")]
+    partial class intiatev2
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -521,6 +521,14 @@ namespace SmartVenue.DataAccess.Migrations
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<bool>("CanAdjustOccupancy")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("CanConfirmCashPayments")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("CanRegisterWalkIn")
                         .HasColumnType("bit");
 
                     b.Property<bool>("CanScanTickets")
@@ -1497,7 +1505,7 @@ namespace SmartVenue.DataAccess.Migrations
 
                     b.ToTable("Visits", t =>
                         {
-                            t.HasCheckConstraint("CK_Visit_HasSource", "[BookingId] IS NOT NULL OR [CustomerSubscriptionId] IS NOT NULL");
+                            t.HasCheckConstraint("CK_Visit_HasSource", "([BookingId] IS NOT NULL AND [CustomerSubscriptionId] IS NULL) OR ([BookingId] IS NULL AND [CustomerSubscriptionId] IS NOT NULL)");
                         });
                 });
 

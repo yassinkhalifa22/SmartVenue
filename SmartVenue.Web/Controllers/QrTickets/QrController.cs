@@ -52,6 +52,42 @@ namespace SmartVenue.Web.Controllers.QrTickets
                 return BadRequest(ModelState);
             }
         }
+        // POST: Qr/GenerateSubscription
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> GenerateSubscription(int customerSubscriptionId)
+        {
+            if (customerSubscriptionId <= 0)
+                return BadRequest("Invalid subscription ID.");
+
+            try
+            {
+                var ticket = await _qrTicketService
+                 .GenerateQrTicketForSubscriptionAsync(customerSubscriptionId);
+
+                using var qrGenerator = new QRCodeGenerator();
+
+                using var qrCodeData = qrGenerator.CreateQrCode(
+                    ticket.Token,
+                    QRCodeGenerator.ECCLevel.Q);
+
+                var qrCode = new PngByteQRCode(qrCodeData);
+                byte[] qrCodeBytes = qrCode.GetGraphic(20);
+
+                ViewBag.QrCodeImage = Convert.ToBase64String(qrCodeBytes);
+
+                return View("Ticket", ticket);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Forbid();
+            }
+            catch (Exception ex)
+            {
+                ModelState.AddModelError(string.Empty, ex.Message);
+                return BadRequest(ModelState);
+            }
+        }
 
         // GET: Qr/Details/5
         [HttpGet]

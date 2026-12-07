@@ -10,6 +10,8 @@ namespace SmartVenue.Business.Interfaces.QrTickets
         Task<QrTicketDto> GenerateQrTicketAsync(
             GenerateQrTicketDto dto);
 
+        Task<QrTicketDto> GenerateQrTicketForPaymentAsync(int bookingId);
+
         Task<bool> ValidateQrTicketAsync(
             ValidateQrTicketDto dto);
 
@@ -18,5 +20,7 @@ namespace SmartVenue.Business.Interfaces.QrTickets
 
         Task<bool> RevokeQrTicketAsync(
             int ticketId);
+        Task<QrTicketDto> GenerateQrTicketForSubscriptionAsync(
+     int subscriptionId);
     }
 }

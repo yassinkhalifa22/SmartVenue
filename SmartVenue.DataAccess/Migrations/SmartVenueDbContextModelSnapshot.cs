@@ -520,6 +520,14 @@ namespace SmartVenue.DataAccess.Migrations
                     b.Property<bool>("CanAdjustOccupancy")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("CanConfirmCashPayments")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("CanRegisterWalkIn")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("CanScanTickets")
                         .HasColumnType("bit");
 
@@ -1494,7 +1502,7 @@ namespace SmartVenue.DataAccess.Migrations
 
                     b.ToTable("Visits", t =>
                         {
-                            t.HasCheckConstraint("CK_Visit_HasSource", "[BookingId] IS NOT NULL OR [CustomerSubscriptionId] IS NOT NULL");
+                            t.HasCheckConstraint("CK_Visit_HasSource", "([BookingId] IS NOT NULL AND [CustomerSubscriptionId] IS NULL) OR ([BookingId] IS NULL AND [CustomerSubscriptionId] IS NOT NULL)");
                         });
                 });
 

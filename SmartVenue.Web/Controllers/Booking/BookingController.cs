@@ -113,11 +113,22 @@ namespace SmartVenue.Web.Controllers.Booking
 
                 var booking = await _bookingService.CreateBookingAsync(user.Id, dto);
 
+                if (string.Equals(booking.Status, "Pending", StringComparison.OrdinalIgnoreCase))
+                {
+                    TempData["BookingInfo"] =
+                        $"Booking {booking.BookingCode} created. Please complete your payment.";
+
+                    return RedirectToAction("Checkout", "Payment",
+                        new { bookingId = booking.BookingId });
+                }
+
                 if (!string.IsNullOrWhiteSpace(booking.QrToken))
                 {
                     TempData["NewBookingQrToken"] = booking.QrToken;
                 }
-                TempData["BookingSuccess"] = $"Booking {booking.BookingCode} confirmed! Your QR pass is ready.";
+
+                TempData["BookingSuccess"] =
+                    $"Booking {booking.BookingCode} confirmed! Your QR pass is ready.";
 
                 return RedirectToAction(nameof(Details), new { id = booking.BookingId });
             }

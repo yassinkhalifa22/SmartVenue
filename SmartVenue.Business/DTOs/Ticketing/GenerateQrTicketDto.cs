@@ -6,7 +6,8 @@ namespace SmartVenue.Business.DTOs.Ticketing
 {
     public class GenerateQrTicketDto
     {
-        public int BookingId { get; set; }
+        public int? BookingId { get; set; }
 
+        public int? CustomerSubscriptionId { get; set; }
     }
 }

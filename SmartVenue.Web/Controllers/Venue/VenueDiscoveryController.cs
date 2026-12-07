@@ -7,6 +7,7 @@ using SmartVenue.Business.DTOs.Venue;
 using SmartVenue.Business.Enums;
 using SmartVenue.Business.Interfaces.Venues;
 using SmartVenue.Web.ViewModels.Venue;
+using SmartVenue.Business.Interfaces.Subscriptions;
 
 namespace SmartVenue.Web.Controllers.Venue
 {
@@ -15,13 +16,16 @@ namespace SmartVenue.Web.Controllers.Venue
     {
         private readonly IVenueDiscoveryService _discoveryService;
         private readonly IVenueSessionService _sessionService;
+        private readonly ISubscriptionService _subscriptionService;
 
         public VenueDiscoveryController(
             IVenueDiscoveryService discoveryService,
-            IVenueSessionService sessionService)
+            IVenueSessionService sessionService,
+            ISubscriptionService subscriptionService)
         {
             _discoveryService = discoveryService;
             _sessionService = sessionService;
+            _subscriptionService = subscriptionService;
         }
 
         // GET: /VenueDiscovery/
@@ -40,7 +44,13 @@ namespace SmartVenue.Web.Controllers.Venue
 
         // GET: /VenueDiscovery/Explore
         [HttpGet]
-        public async Task<IActionResult> Explore(string? what, string? where, string? category)
+        public async Task<IActionResult> Explore(
+            string? what,
+            string? where,
+            string? category,
+            decimal? minRating,
+            string? crowdLevel,
+            string? partnership)
         {
             VenueType? parsedType = null;
             if (!string.IsNullOrWhiteSpace(category) && category != "All")
@@ -51,27 +61,43 @@ namespace SmartVenue.Web.Controllers.Venue
                     parsedType = VenueType.Gym;
                 else if (category.Contains("Cinema", StringComparison.OrdinalIgnoreCase))
                     parsedType = VenueType.Cinema;
+                else if (category.Contains("Gaming", StringComparison.OrdinalIgnoreCase))
+                    parsedType = VenueType.GamingCenter;
                 else if (category.Contains("Sport", StringComparison.OrdinalIgnoreCase))
                     parsedType = VenueType.SportsClub;
+                else if (Enum.TryParse<VenueType>(category, true, out var enumType))
+                    parsedType = enumType;
             }
 
-            var searchDto = new VenueSearchDto
+            bool? isContractedFilter = null;
+            if (string.Equals(partnership, "Contracted", StringComparison.OrdinalIgnoreCase))
+                isContractedFilter = true;
+            else if (string.Equals(partnership, "Unpartnered", StringComparison.OrdinalIgnoreCase))
+                isContractedFilter = false;
+
+            var filterDto = new VenueSearchFilterDto
             {
                 SearchTerm = what,
                 City = where,
                 VenueType = parsedType,
+                MinRating = minRating,
+                CrowdLevel = crowdLevel,
+                IsContracted = isContractedFilter,
                 PageNumber = 1,
                 PageSize = 24
             };
 
-            var venues = await _discoveryService.SearchVenuesAsync(searchDto);
+            var venues = await _discoveryService.SearchVenuesAsync(filterDto);
 
             var vm = new VenueExploreViewModel
             {
                 Venues = venues,
                 SearchWhat = what,
                 SearchWhere = where,
-                CategoryFilter = category ?? "All"
+                CategoryFilter = category ?? "All",
+                MinRating = minRating,
+                CrowdLevel = crowdLevel,
+                PartnershipFilter = partnership ?? "All"
             };
 
             return View(vm);
@@ -88,11 +114,13 @@ namespace SmartVenue.Web.Controllers.Venue
             }
 
             var occurrences = await _sessionService.GetUpcomingOccurrencesAsync(id, 7);
+            var subscriptionPlans = await _subscriptionService.GetSubscriptionPlansAsync(id);
 
             var vm = new VenueDetailsViewModel
             {
                 Venue = venue,
-                UpcomingOccurrences = occurrences
+                UpcomingOccurrences = occurrences,
+                SubscriptionPlans = subscriptionPlans
             };
 
             return View(vm);

@@ -84,10 +84,18 @@ namespace SmartVenue.Web.Controllers.Venue
             var created = await _sessionService.CreateVenueSessionAsync(dto);
 
             // Automatically generate occurrences for the upcoming 7 days
-            var today = DateOnly.FromDateTime(DateTime.UtcNow);
-            await _sessionService.CreateSessionOccurrenceAsync(created.Id, today, today.AddDays(7));
+            try
+            {
+                var today = DateOnly.FromDateTime(DateTime.UtcNow);
+                await _sessionService.CreateSessionOccurrenceAsync(created.Id, today, today.AddDays(7));
+                TempData["SuccessMessage"] = $"Session '{created.Name}' created and scheduled for next 7 days!";
+            }
+            catch (InvalidOperationException ex)
+            {
+                TempData["SuccessMessage"] = $"Session '{created.Name}' created.";
+                TempData["ErrorMessage"] = ex.Message;
+            }
 
-            TempData["SuccessMessage"] = $"Session '{created.Name}' created and scheduled for next 7 days!";
             return RedirectToAction(nameof(Index), new { venueId = venue.Id });
         }
 
@@ -106,8 +114,16 @@ namespace SmartVenue.Web.Controllers.Venue
             var today = DateOnly.FromDateTime(DateTime.UtcNow);
             var endDate = today.AddDays(Math.Max(1, daysAhead));
 
-            var result = await _sessionService.CreateSessionOccurrenceAsync(sessionId, today, endDate);
-            TempData["SuccessMessage"] = $"Generated {result.Count} session occurrences!";
+            try
+            {
+                var result = await _sessionService.CreateSessionOccurrenceAsync(sessionId, today, endDate);
+                TempData["SuccessMessage"] = $"Generated {result.Count} session occurrences!";
+            }
+            catch (InvalidOperationException ex)
+            {
+                TempData["ErrorMessage"] = ex.Message;
+            }
+
             return RedirectToAction(nameof(Index), new { venueId = venue.Id });
         }
 

@@ -7,69 +7,146 @@ using SmartVenue.Business.DTOs.Ticketing;
 using SmartVenue.Business.Entities.Ticketing;
 using SmartVenue.Business.Enums;
 using SmartVenue.Business.Interfaces;
+using SmartVenue.Business.Constants;
 using SmartVenue.Business.Interfaces.QrTickets;
+using SmartVenue.Business.Interfaces.Venues;
 
-namespace SmartVenue.Business.Services.Ticketing
+namespace SmartVenue.Business.Services.QrTickets
 {
     public class QrTicketService : IQrTicketService
     {
         private readonly IAppDbContext _context;
         private readonly ICurrentUserService _currentUser;
+        private readonly IVenueEmployeeService _employees;
 
         public QrTicketService(
             IAppDbContext context,
-            ICurrentUserService currentUser)
+            ICurrentUserService currentUser,
+            IVenueEmployeeService employees)
         {
             _context = context;
             _currentUser = currentUser;
+            _employees = employees;
         }
 
-        // Generate QR Ticket
-        public async Task<QrTicketDto> GenerateQrTicketAsync(GenerateQrTicketDto dto)
+        // Generate Booking / Walk-In QR Ticket
+        public async Task<QrTicketDto> GenerateQrTicketAsync(
+            GenerateQrTicketDto dto)
         {
             var userId = _currentUser.UserId;
 
             if (userId == null)
-                throw new UnauthorizedAccessException("You must be logged in.");
+                throw new UnauthorizedAccessException(
+                    "You must be logged in.");
+
+            if (!dto.BookingId.HasValue ||
+                dto.CustomerSubscriptionId.HasValue)
+            {
+                throw new ArgumentException(
+                    "A valid BookingId is required. " +
+                    "Use GenerateQrTicketForSubscriptionAsync for subscriptions.");
+            }
 
             var booking = await _context.Bookings
-                .FirstOrDefaultAsync(b => b.Id == dto.BookingId);
+                .FirstOrDefaultAsync(b => b.Id == dto.BookingId.Value);
 
             if (booking == null)
                 throw new Exception("Booking not found.");
 
-            // Ensure the booking belongs to the current user
-            if (booking.CustomerId != userId.Value)
-                throw new UnauthorizedAccessException("You are not allowed to access this booking.");
+            // Check booking ownership and permissions.
+            if (booking.Source == BookingSource.Online)
+            {
+                if (booking.CustomerId != userId.Value)
+                    throw new UnauthorizedAccessException(
+                        "You are not allowed to access this booking.");
+            }
+            else if (booking.Source == BookingSource.WalkIn)
+            {
+                var hasPermission = await CanManageWalkInTicketAsync(
+                    userId.Value,
+                    booking.VenueId);
+
+                if (!hasPermission)
+                    throw new UnauthorizedAccessException(
+                        "You are not allowed to generate a QR ticket for this Walk-In booking.");
+            }
+            else
+            {
+                throw new InvalidOperationException(
+                    "Invalid booking source.");
+            }
 
             if (booking.Status != BookingStatus.Confirmed)
-                throw new Exception("QR Ticket can only be generated for confirmed bookings.");
+                throw new InvalidOperationException(
+                    "QR Ticket can only be generated for confirmed bookings.");
 
+            return await IssueBookingTicketAsync(
+                booking.Id, booking.VenueId, booking.Source, userId.Value);
+        }
+
+        // Generate the QR for an online booking that has just been paid.
+        // Called by PaymentService INSIDE the payment transaction (Booking -> Access contract).
+        public async Task<QrTicketDto> GenerateQrTicketForPaymentAsync(int bookingId)
+        {
+            var userId = _currentUser.UserId;
+
+            if (userId == null)
+                throw new UnauthorizedAccessException(
+                    "You must be logged in.");
+
+            var booking = await _context.Bookings
+                .FirstOrDefaultAsync(b => b.Id == bookingId);
+
+            if (booking == null)
+                throw new InvalidOperationException("Booking not found.");
+
+            if (booking.Source != BookingSource.Online)
+                throw new InvalidOperationException(
+                    "Walk-In tickets are issued by the Walk-In flow.");
+
+            if (booking.Status != BookingStatus.Confirmed)
+                throw new InvalidOperationException(
+                    "QR Ticket can only be generated for confirmed bookings.");
+
+            // The customer who paid, or whoever confirmed the cash (owner / employee / admin).
+            var allowed =
+                booking.CustomerId == userId.Value ||
+                _currentUser.IsInRole(AppRoles.PlatformAdmin) ||
+                await _employees.HasPermissionAsync(
+                    userId.Value, booking.VenueId, "CanConfirmCashPayments");
+
+            if (!allowed)
+                throw new UnauthorizedAccessException(
+                    "You are not allowed to generate a QR ticket for this booking.");
+
+            return await IssueBookingTicketAsync(
+                booking.Id, booking.VenueId, booking.Source, userId.Value);
+        }
+
+        private async Task<QrTicketDto> IssueBookingTicketAsync(
+            int bookingId,
+            int venueId,
+            BookingSource source,
+            int userId)
+        {
             var existingTicket = await _context.QrTickets
-                .AnyAsync(t => t.BookingId == dto.BookingId);
+                .AnyAsync(t => t.BookingId == bookingId);
 
             if (existingTicket)
-                throw new Exception("A QR Ticket already exists for this booking.");
+                throw new InvalidOperationException(
+                    "A QR Ticket already exists for this booking.");
 
-            // Generate secure random token
-            var tokenBytes = RandomNumberGenerator.GetBytes(32);
-
-            var token = Convert.ToBase64String(tokenBytes)
-                .Replace("+", "-")
-                .Replace("/", "_")
-                .TrimEnd('=');
-
-            var tokenHash = GenerateTokenHash(token);
             var now = DateTime.UtcNow;
+            var token = GenerateSecureToken();
 
             var ticket = new QrTicket
             {
-                BookingId = booking.Id,
-                VenueId = booking.VenueId,                       // V2: required
-                TicketType = booking.Source == BookingSource.WalkIn
+                BookingId = bookingId,
+                VenueId = venueId,
+                TicketType = source == BookingSource.WalkIn
                     ? TicketType.WalkIn
-                    : TicketType.Booking,                        // V2
-                TicketCodeHash = tokenHash,
+                    : TicketType.Booking,
+                TicketCodeHash = GenerateTokenHash(token),
                 Status = TicketStatus.Active,
                 IssuedAt = now,
                 CreatedAt = now,
@@ -90,8 +167,103 @@ namespace SmartVenue.Business.Services.Ticketing
             };
         }
 
+        // Generate Subscription QR Ticket
+        public async Task<QrTicketDto> GenerateQrTicketForSubscriptionAsync(
+            int subscriptionId)
+        {
+            var userId = _currentUser.UserId;
+
+            if (userId == null)
+                throw new UnauthorizedAccessException(
+                    "You must be logged in.");
+
+            if (subscriptionId <= 0)
+                throw new ArgumentException(
+                    "Invalid subscription ID.");
+
+            var subscription = await _context.CustomerSubscriptions
+                .FirstOrDefaultAsync(s => s.Id == subscriptionId);
+
+            if (subscription == null)
+                throw new Exception("Subscription not found.");
+
+            // Only the subscription owner can generate its QR.
+            if (subscription.CustomerId != userId.Value)
+                throw new UnauthorizedAccessException(
+                    "You are not allowed to access this subscription.");
+
+            var now = DateTime.UtcNow;
+
+            // Validate subscription status.
+            if (subscription.Status != SubscriptionStatus.Active)
+                throw new InvalidOperationException(
+                    "QR Ticket can only be generated for active subscriptions.");
+
+            // Validate subscription start date.
+            if (!subscription.StartsAt.HasValue ||
+                subscription.StartsAt.Value > now)
+            {
+                throw new InvalidOperationException(
+                    "Subscription has not started yet.");
+            }
+
+            // Validate subscription expiry date.
+            if (subscription.ExpiresAt.HasValue &&
+                subscription.ExpiresAt.Value <= now)
+            {
+                throw new InvalidOperationException(
+                    "Subscription has expired.");
+            }
+
+            // Validate remaining uses.
+            if (subscription.RemainingUses.HasValue &&
+                subscription.RemainingUses.Value <= 0)
+            {
+                throw new InvalidOperationException(
+                    "Subscription has no remaining uses.");
+            }
+
+            // Prevent duplicate QR tickets.
+            var existingTicket = await _context.QrTickets
+                .AnyAsync(t =>
+                    t.CustomerSubscriptionId == subscriptionId);
+
+            if (existingTicket)
+                throw new InvalidOperationException(
+                    "A QR Ticket already exists for this subscription.");
+
+            var token = GenerateSecureToken();
+
+            var ticket = new QrTicket
+            {
+                CustomerSubscriptionId = subscription.Id,
+                VenueId = subscription.VenueId,
+                TicketType = TicketType.Subscription,
+                TicketCodeHash = GenerateTokenHash(token),
+                Status = TicketStatus.Active,
+                IssuedAt = now,
+                ExpiresAt = subscription.ExpiresAt,
+                CreatedAt = now,
+                CreatedBy = userId
+            };
+
+            await _context.QrTickets.AddAsync(ticket);
+            await _context.SaveChangesAsync();
+
+            return new QrTicketDto
+            {
+                Id = ticket.Id,
+                CustomerSubscriptionId = ticket.CustomerSubscriptionId,
+                Token = token,
+                Status = ticket.Status.ToString(),
+                IssuedAt = ticket.IssuedAt,
+                ExpiresAt = ticket.ExpiresAt
+            };
+        }
+
         // Validate QR Ticket
-        public async Task<bool> ValidateQrTicketAsync(ValidateQrTicketDto dto)
+        public async Task<bool> ValidateQrTicketAsync(
+            ValidateQrTicketDto dto)
         {
             if (string.IsNullOrWhiteSpace(dto.Token))
                 return false;
@@ -99,7 +271,9 @@ namespace SmartVenue.Business.Services.Ticketing
             var tokenHash = GenerateTokenHash(dto.Token);
 
             var ticket = await _context.QrTickets
-                .FirstOrDefaultAsync(t => t.TicketCodeHash == tokenHash);
+                .Include(t => t.CustomerSubscription)
+                .FirstOrDefaultAsync(t =>
+                    t.TicketCodeHash == tokenHash);
 
             if (ticket == null)
                 return false;
@@ -107,36 +281,114 @@ namespace SmartVenue.Business.Services.Ticketing
             if (ticket.Status != TicketStatus.Active)
                 return false;
 
+            var now = DateTime.UtcNow;
+
             if (ticket.ExpiresAt.HasValue &&
-                ticket.ExpiresAt.Value <= DateTime.UtcNow)
+                ticket.ExpiresAt.Value <= now)
+            {
                 return false;
+            }
+
+            // Validate subscription ticket.
+            if (ticket.TicketType == TicketType.Subscription)
+            {
+                var subscription = ticket.CustomerSubscription;
+
+                if (subscription == null)
+                    return false;
+
+                if (subscription.Status != SubscriptionStatus.Active)
+                    return false;
+
+                if (!subscription.StartsAt.HasValue ||
+                    subscription.StartsAt.Value > now)
+                {
+                    return false;
+                }
+
+                if (subscription.ExpiresAt.HasValue &&
+                    subscription.ExpiresAt.Value <= now)
+                {
+                    return false;
+                }
+
+                if (subscription.RemainingUses.HasValue &&
+                    subscription.RemainingUses.Value <= 0)
+                {
+                    return false;
+                }
+            }
 
             return true;
         }
 
         // Get QR Ticket
-        public async Task<QrTicketDto?> GetQrTicketByIdAsync(int ticketId)
+        public async Task<QrTicketDto?> GetQrTicketByIdAsync(
+            int ticketId)
         {
             var userId = _currentUser.UserId;
 
             if (userId == null)
-                throw new UnauthorizedAccessException("You must be logged in.");
+                throw new UnauthorizedAccessException(
+                    "You must be logged in.");
 
             var ticket = await _context.QrTickets
                 .Include(t => t.Booking)
+                .Include(t => t.CustomerSubscription)
                 .FirstOrDefaultAsync(t => t.Id == ticketId);
 
             if (ticket == null)
                 return null;
 
-            // Ensure ticket belongs to current user
-            if (ticket.Booking.CustomerId != userId.Value)
-                throw new UnauthorizedAccessException("You are not allowed to access this ticket.");
+            // Booking / Walk-In ticket.
+            if (ticket.BookingId.HasValue &&
+                ticket.Booking != null &&
+                !ticket.CustomerSubscriptionId.HasValue)
+            {
+                var booking = ticket.Booking;
+
+                if (booking.Source == BookingSource.Online)
+                {
+                    if (booking.CustomerId != userId.Value)
+                        throw new UnauthorizedAccessException(
+                            "You are not allowed to access this ticket.");
+                }
+                else if (booking.Source == BookingSource.WalkIn)
+                {
+                    var hasPermission = await CanManageWalkInTicketAsync(
+                        userId.Value,
+                        booking.VenueId);
+
+                    if (!hasPermission)
+                        throw new UnauthorizedAccessException(
+                            "You are not allowed to access this Walk-In ticket.");
+                }
+                else
+                {
+                    throw new InvalidOperationException(
+                        "Invalid booking source.");
+                }
+            }
+            // Subscription ticket.
+            else if (ticket.CustomerSubscriptionId.HasValue &&
+                     ticket.CustomerSubscription != null &&
+                     !ticket.BookingId.HasValue)
+            {
+                if (ticket.CustomerSubscription.CustomerId != userId.Value)
+                    throw new UnauthorizedAccessException(
+                        "You are not allowed to access this subscription ticket.");
+            }
+            else
+            {
+                throw new InvalidOperationException(
+                    "Invalid QR ticket source.");
+            }
 
             return new QrTicketDto
             {
                 Id = ticket.Id,
                 BookingId = ticket.BookingId,
+                CustomerSubscriptionId = ticket.CustomerSubscriptionId,
                 Token = string.Empty,
                 Status = ticket.Status.ToString(),
                 IssuedAt = ticket.IssuedAt,
@@ -150,18 +402,60 @@ namespace SmartVenue.Business.Services.Ticketing
             var userId = _currentUser.UserId;
 
             if (userId == null)
-                throw new UnauthorizedAccessException("You must be logged in.");
+                throw new UnauthorizedAccessException(
+                    "You must be logged in.");
 
             var ticket = await _context.QrTickets
                 .Include(t => t.Booking)
+                .Include(t => t.CustomerSubscription)
                 .FirstOrDefaultAsync(t => t.Id == ticketId);
 
             if (ticket == null)
                 return false;
 
-            // Ensure ticket belongs to current user
-            if (ticket.Booking.CustomerId != userId.Value)
-                throw new UnauthorizedAccessException("You are not allowed to access this ticket.");
+            // Booking / Walk-In ticket.
+            if (ticket.BookingId.HasValue &&
+                ticket.Booking != null &&
+                !ticket.CustomerSubscriptionId.HasValue)
+            {
+                var booking = ticket.Booking;
+
+                if (booking.Source == BookingSource.Online)
+                {
+                    if (booking.CustomerId != userId.Value)
+                        throw new UnauthorizedAccessException(
+                            "You are not allowed to revoke this ticket.");
+                }
+                else if (booking.Source == BookingSource.WalkIn)
+                {
+                    var hasPermission = await CanManageWalkInTicketAsync(
+                        userId.Value,
+                        booking.VenueId);
+
+                    if (!hasPermission)
+                        throw new UnauthorizedAccessException(
+                            "You are not allowed to revoke this Walk-In ticket.");
+                }
+                else
+                {
+                    throw new InvalidOperationException(
+                        "Invalid booking source.");
+                }
+            }
+            // Subscription ticket.
+            else if (ticket.CustomerSubscriptionId.HasValue &&
+                     ticket.CustomerSubscription != null &&
+                     !ticket.BookingId.HasValue)
+            {
+                if (ticket.CustomerSubscription.CustomerId != userId.Value)
+                    throw new UnauthorizedAccessException(
+                        "You are not allowed to revoke this subscription ticket.");
+            }
+            else
+            {
+                throw new InvalidOperationException(
+                    "Invalid QR ticket source.");
+            }
 
             if (ticket.Status != TicketStatus.Active)
                 return false;
@@ -175,7 +469,27 @@ namespace SmartVenue.Business.Services.Ticketing
             return true;
         }
 
-        // Hash QR Token
+        // Owner (implicit) or an active employee with CanRegisterWalkIn.
+        private Task<bool> CanManageWalkInTicketAsync(
+            int userId,
+            int venueId)
+        {
+            return _employees.HasPermissionAsync(
+                userId, venueId, "CanRegisterWalkIn");
+        }
+
+        // Generate secure random token.
+        private static string GenerateSecureToken()
+        {
+            var tokenBytes = RandomNumberGenerator.GetBytes(32);
+
+            return Convert.ToBase64String(tokenBytes)
+                .Replace("+", "-")
+                .Replace("/", "_")
+                .TrimEnd('=');
+        }
+
+        // Hash QR Token.
         private static string GenerateTokenHash(string token)
         {
             var bytes = Encoding.UTF8.GetBytes(token);
