@@ -13,8 +13,13 @@ using Microsoft.AspNetCore.Identity;
 using SmartVenue.Business.Constants;
 using SmartVenue.Business.DTOs.Notifications;
 using SmartVenue.Business.Entities.Identity;
+using SmartVenue.Business.DTOs.Administration;
+using SmartVenue.Business.Interfaces.Administration;
 using SmartVenue.Business.Interfaces.Notifications;
 using SmartVenue.Business.Interfaces.QrTickets;
+using SmartVenue.Business.Interfaces.Venues;
+using SmartVenue.Business.Interfaces.WaitingList;
+using SmartVenue.Business.Services.Booking;
 
 namespace SmartVenue.Business.Services.Payments
 {
@@ -25,19 +30,31 @@ namespace SmartVenue.Business.Services.Payments
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly IQrTicketService _qrTicketService;
         private readonly INotificationService _notificationService;
+        private readonly IVenueEmployeeService _employees;
+        private readonly IVenueCatalogService _venueCatalog;
+        private readonly IAuditService _audit;
+        private readonly Lazy<IWaitingListService> _waitingList;
 
         public PaymentService(
              IAppDbContext context,
              ICurrentUserService currentUser,
              UserManager<ApplicationUser> userManager,
              IQrTicketService qrTicketService,
-             INotificationService notificationService)
+             INotificationService notificationService,
+             IVenueEmployeeService employees,
+             IVenueCatalogService venueCatalog,
+             IAuditService audit,
+             Lazy<IWaitingListService> waitingList)
         {
             _context = context;
             _currentUser = currentUser;
             _userManager = userManager;
             _qrTicketService = qrTicketService;
             _notificationService = notificationService;
+            _employees = employees;
+            _venueCatalog = venueCatalog;
+            _audit = audit;
+            _waitingList = waitingList;
         }
 
         // =====================================================
@@ -71,10 +88,13 @@ namespace SmartVenue.Business.Services.Payments
             await using var transaction =
                 await _context.Database.BeginTransactionAsync();
 
+            var holdExpiredCommitted = false;
+
             try
             {
                 int venueId;
                 decimal amount;
+                var isWalkInPayment = false;
 
                 BookingEntity? booking = null;
                 CustomerSubscription? subscription = null;
@@ -94,17 +114,54 @@ namespace SmartVenue.Business.Services.Payments
                     if (booking == null)
                         throw new InvalidOperationException("Booking not found.");
 
-                    if (booking.CustomerId != customerId)
-                        throw new UnauthorizedAccessException(
-                            "You do not own this booking.");
+                    isWalkInPayment = booking.Source == BookingSource.WalkIn;
+
+                    if (isWalkInPayment)
+                    {
+                        // Walk-in: the payment is recorded by venue staff, in cash.
+                        if (dto.Method != PaymentMethod.Cash)
+                            throw new InvalidOperationException(
+                                "Walk-In bookings can only be paid in cash.");
+
+                        var allowed =
+                            await _employees.HasPermissionAsync(
+                                customerId, booking.VenueId, "CanRegisterWalkIn") ||
+                            await _employees.HasPermissionAsync(
+                                customerId, booking.VenueId, "CanConfirmCashPayments");
+
+                        if (!allowed)
+                            throw new UnauthorizedAccessException(
+                                "You are not allowed to record payments for this venue.");
+                    }
+                    else
+                    {
+                        if (booking.CustomerId != customerId)
+                            throw new UnauthorizedAccessException(
+                                "You do not own this booking.");
+
+                        if (booking.Venue.Policy?.RequiresPayment != true)
+                            throw new InvalidOperationException(
+                                "This booking does not require payment.");
+                    }
+
+                    // Lazy expiry: an unpaid hold that ran out must not be payable.
+                    var freed = await BookingHoldExpiry.ExpireStaleHoldsAsync(
+                        _context, booking.SessionOccurrenceId, customerId, DateTime.UtcNow);
+
+                    if (freed > 0)
+                    {
+                        await _context.SaveChangesAsync();
+                        await transaction.CommitAsync();
+                        holdExpiredCommitted = true;
+                        await TriggerWaitingListAsync(booking.SessionOccurrenceId);
+
+                        throw new InvalidOperationException(
+                            "The booking payment hold has expired.");
+                    }
 
                     if (booking.Status != BookingStatus.Pending)
                         throw new InvalidOperationException(
                             "Only pending bookings can be paid.");
-
-                    if (booking.Venue.Policy?.RequiresPayment != true)
-                        throw new InvalidOperationException(
-                            "This booking does not require payment.");
 
                     if (!booking.HoldExpiresAt.HasValue ||
                         booking.HoldExpiresAt.Value <= DateTime.UtcNow)
@@ -172,7 +229,8 @@ namespace SmartVenue.Business.Services.Payments
                 var payment = new PaymentTransaction
                 {
                     PaymentCode = $"PAY-{Guid.NewGuid():N}",
-                    CustomerId = customerId,
+                    // Walk-in guests have no account (PaymentTransaction.CustomerId is nullable for them).
+                    CustomerId = isWalkInPayment ? null : customerId,
                     VenueId = venueId,
 
                     BookingId = dto.BookingId,
@@ -197,7 +255,8 @@ namespace SmartVenue.Business.Services.Payments
             }
             catch
             {
-                await transaction.RollbackAsync();
+                if (!holdExpiredCommitted)
+                    await transaction.RollbackAsync();
                 throw;
             }
         }
@@ -214,255 +273,287 @@ namespace SmartVenue.Business.Services.Payments
                 throw new UnauthorizedAccessException(
                     "You must be logged in.");
 
-            await using var transaction =
-                await _context.Database.BeginTransactionAsync();
+            int? occurrenceToProcess = null;
+            int? notifyCustomerId = null;
+            string? notifyMessage = null;
+            int? notifyBookingId = null;
+            var confirmed = false;
 
-            try
+            await using (var transaction =
+                await _context.Database.BeginTransactionAsync())
             {
-                var payment = await _context.PaymentTransactions
-
-                    .Include(p => p.Booking)
-                        .ThenInclude(b => b!.SessionOccurrence)
-
-                    .Include(p => p.Booking)
-                        .ThenInclude(b => b!.Venue)
-                            .ThenInclude(v => v.Policy)
-
-                   .Include(p => p.CustomerSubscription)
-                        .ThenInclude(s => s!.Plan)
-                               .ThenInclude(plan => plan.Venue)
-                    .FirstOrDefaultAsync(p => p.Id == paymentId);
-
-                if (payment == null)
-                    throw new InvalidOperationException(
-                        "Payment not found.");
-
-                // Simulated payment can only be confirmed
-                // by the customer who created it.
-
-                if (payment.Method == PaymentMethod.Simulated &&
-                    payment.CustomerId != currentUserId.Value)
+                try
                 {
-                    throw new UnauthorizedAccessException(
-                        "Only the payment owner can confirm simulated payment.");
-                }
+                    var payment = await _context.PaymentTransactions
 
-                // Cash confirmation must be restricted by the Controller
-                // to VenueEmployee, VenueOwner or PlatformAdmin.
+                        .Include(p => p.Booking)
+                            .ThenInclude(b => b!.SessionOccurrence)
 
-                if (payment.Method == PaymentMethod.Cash)
-                {
-                    if (!payment.CustomerId.HasValue)
+                        .Include(p => p.Booking)
+                            .ThenInclude(b => b!.Venue)
+                                .ThenInclude(v => v.Policy)
+
+                       .Include(p => p.CustomerSubscription)
+                            .ThenInclude(s => s!.Plan)
+                                   .ThenInclude(plan => plan.Venue)
+                        .FirstOrDefaultAsync(p => p.Id == paymentId);
+
+                    if (payment == null)
                         throw new InvalidOperationException(
-                            "Invalid cash payment customer.");
+                            "Payment not found.");
 
-                    await EnsureCashPaymentPermissionAsync(
-                        payment,
-                        currentUserId.Value);
-                }
+                    // Simulated payment can only be confirmed
+                    // by the customer who created it.
 
-                // Idempotency: never process a paid transaction twice.
-
-                if (payment.Status == PaymentStatus.Paid)
-                {
-                    await transaction.CommitAsync();
-                    return true;
-                }
-
-                if (payment.Status != PaymentStatus.Pending)
-                {
-                    await transaction.CommitAsync();
-                    return false;
-                }
-
-                var now = DateTime.UtcNow;
-
-                // ---------------------------------------------
-                // Confirm booking payment
-                // ---------------------------------------------
-
-                if (payment.BookingId.HasValue)
-                {
-                    var booking = payment.Booking;
-
-                    if (booking == null)
-                        throw new InvalidOperationException(
-                            "Payment booking was not found.");
-
-                    if (booking.Status != BookingStatus.Pending)
+                    if (payment.Method == PaymentMethod.Simulated &&
+                        payment.CustomerId != currentUserId.Value)
                     {
-                        await transaction.CommitAsync();
-                        return false;
+                        throw new UnauthorizedAccessException(
+                            "Only the payment owner can confirm simulated payment.");
                     }
 
-                    // Expired hold: release reserved capacity
-                    // and expire the booking exactly once.
+                    // Cash is confirmed by the venue owner, an employee with
+                    // CanConfirmCashPayments (or CanRegisterWalkIn for Walk-in) or a PlatformAdmin.
+                    // This is checked here in the Service, not only in the Controller.
 
-                    if (!booking.HoldExpiresAt.HasValue ||
-                        booking.HoldExpiresAt.Value <= now)
+                    if (payment.Method == PaymentMethod.Cash)
                     {
-                        var oldStatus = booking.Status;
+                        await EnsureCashPaymentPermissionAsync(
+                            payment,
+                            currentUserId.Value);
+                    }
 
-                        booking.Status = BookingStatus.Expired;
+                    // Idempotency: never process a paid transaction twice.
 
-                        booking.SessionOccurrence.ReservedCount =
-                            Math.Max(
-                                0,
-                                booking.SessionOccurrence.ReservedCount -
-                                booking.TotalPeople);
+                    if (payment.Status == PaymentStatus.Paid)
+                    {
+                        await transaction.CommitAsync();
+                        return true;
+                    }
+
+                    var now = DateTime.UtcNow;
+
+                    // ---------------------------------------------
+                    // Confirm booking payment
+                    // ---------------------------------------------
+
+                    if (payment.BookingId.HasValue)
+                    {
+                        var booking = payment.Booking;
+
+                        if (booking == null)
+                            throw new InvalidOperationException(
+                                "Payment booking was not found.");
+
+                        // Lazy expiry: expired holds (this one included) are expired
+                        // exactly once and their seats go back, inside this transaction.
+                        var freed = await BookingHoldExpiry.ExpireStaleHoldsAsync(
+                            _context,
+                            booking.SessionOccurrenceId,
+                            currentUserId.Value,
+                            now);
+
+                        if (booking.Status != BookingStatus.Pending ||
+                            payment.Status != PaymentStatus.Pending)
+                        {
+                            if (freed > 0)
+                            {
+                                await _context.SaveChangesAsync();
+                                await transaction.CommitAsync();
+                                occurrenceToProcess = booking.SessionOccurrenceId;
+                            }
+                            else
+                            {
+                                await transaction.CommitAsync();
+                            }
+
+                            goto AfterCommit;
+                        }
+
+                        if (booking.Source != BookingSource.WalkIn &&
+                            booking.Venue.Policy?.RequiresPayment != true)
+                        {
+                            throw new InvalidOperationException(
+                                "This booking does not require payment.");
+                        }
+
+                        var previousStatus = booking.Status;
+
+                        booking.Status = BookingStatus.Confirmed;
+                        booking.UpdatedAt = now;
+                        booking.UpdatedBy = currentUserId;
 
                         booking.StatusHistory.Add(
                             new BookingStatusHistory
                             {
                                 BookingId = booking.Id,
-                                FromStatus = oldStatus,
-                                ToStatus = BookingStatus.Expired,
+                                FromStatus = previousStatus,
+                                ToStatus = BookingStatus.Confirmed,
                                 ChangedByUserId = currentUserId.Value,
-                                Reason = "Payment hold expired.",
+                                Reason = "Payment confirmed.",
                                 ChangedAt = now,
                                 CreatedAt = now,
                                 CreatedBy = currentUserId
                             });
-
-                        payment.Status = PaymentStatus.Cancelled;
-                        payment.UpdatedAt = now;
-                        payment.UpdatedBy = currentUserId;
-
-                        await _context.SaveChangesAsync();
-                        await transaction.CommitAsync();
-
-                        return false;
                     }
 
-                    if (booking.Venue.Policy?.RequiresPayment != true)
+                    // ---------------------------------------------
+                    // Confirm subscription payment
+                    // ---------------------------------------------
+
+                    else if (payment.CustomerSubscriptionId.HasValue)
                     {
-                        throw new InvalidOperationException(
-                            "This booking does not require payment.");
-                    }
-
-                    var previousStatus = booking.Status;
-
-                    booking.Status = BookingStatus.Confirmed;
-
-                    booking.StatusHistory.Add(
-                        new BookingStatusHistory
+                        if (payment.Status != PaymentStatus.Pending)
                         {
-                            BookingId = booking.Id,
-                            FromStatus = previousStatus,
-                            ToStatus = BookingStatus.Confirmed,
-                            ChangedByUserId = currentUserId.Value,
-                            Reason = "Payment confirmed.",
-                            ChangedAt = now,
-                            CreatedAt = now,
-                            CreatedBy = currentUserId
-                        });
-                }
-
-
-                // ---------------------------------------------
-                // Confirm subscription payment
-                // ---------------------------------------------
-
-                else if (payment.CustomerSubscriptionId.HasValue)
-                {
-                    var subscription = payment.CustomerSubscription;
-
-                    if (subscription == null)
-                        throw new InvalidOperationException(
-                            "Payment subscription was not found.");
-
-                    if (subscription.Status != SubscriptionStatus.PendingPayment)
-                    {
-                        await transaction.CommitAsync();
-                        return false;
-                    }
-
-                    var plan = subscription.Plan;
-
-                    subscription.StartsAt = now;
-
-                    subscription.ExpiresAt =
-                        plan.DurationDays.HasValue
-                            ? now.AddDays(plan.DurationDays.Value)
-                            : null;
-
-                    if (plan.PlanType == SubscriptionPlanType.Monthly)
-                    {
-                        subscription.RemainingUses = null;
-                    }
-                    else if (plan.PlanType == SubscriptionPlanType.VisitPack)
-                    {
-                        if (!plan.TotalUses.HasValue ||
-                            plan.TotalUses.Value <= 0)
-                        {
-                            throw new InvalidOperationException(
-                                "Invalid visit pack configuration.");
+                            await transaction.CommitAsync();
+                            return false;
                         }
 
-                        subscription.RemainingUses = plan.TotalUses.Value;
+                        var subscription = payment.CustomerSubscription;
+
+                        if (subscription == null)
+                            throw new InvalidOperationException(
+                                "Payment subscription was not found.");
+
+                        if (subscription.Status != SubscriptionStatus.PendingPayment)
+                        {
+                            await transaction.CommitAsync();
+                            return false;
+                        }
+
+                        var plan = subscription.Plan;
+
+                        subscription.StartsAt = now;
+
+                        subscription.ExpiresAt =
+                            plan.DurationDays.HasValue
+                                ? now.AddDays(plan.DurationDays.Value)
+                                : null;
+
+                        if (plan.PlanType == SubscriptionPlanType.Monthly)
+                        {
+                            subscription.RemainingUses = null;
+                        }
+                        else if (plan.PlanType == SubscriptionPlanType.VisitPack)
+                        {
+                            if (!plan.TotalUses.HasValue ||
+                                plan.TotalUses.Value <= 0)
+                            {
+                                throw new InvalidOperationException(
+                                    "Invalid visit pack configuration.");
+                            }
+
+                            subscription.RemainingUses = plan.TotalUses.Value;
+                        }
+                        else
+                        {
+                            throw new InvalidOperationException(
+                                "Unsupported subscription plan type.");
+                        }
+
+                        subscription.Status = SubscriptionStatus.Active;
                     }
                     else
                     {
                         throw new InvalidOperationException(
-                            "Unsupported subscription plan type.");
+                            "Payment has no valid target.");
                     }
 
-                    subscription.Status = SubscriptionStatus.Active;
-                }
-                else
-                {
-                    throw new InvalidOperationException(
-                        "Payment has no valid target.");
-                }
+                    // ---------------------------------------------
+                    // Update payment
+                    // ---------------------------------------------
 
-                // ---------------------------------------------
-                // Update payment
-                // ---------------------------------------------
+                    payment.Status = PaymentStatus.Paid;
+                    payment.PaidAt = now;
+                    payment.ConfirmedByUserId = currentUserId.Value;
+                    payment.UpdatedAt = now;
+                    payment.UpdatedBy = currentUserId;
 
-                payment.Status = PaymentStatus.Paid;
-                payment.PaidAt = now;
-                payment.ConfirmedByUserId = currentUserId.Value;
-                payment.UpdatedAt = now;
-                payment.UpdatedBy = currentUserId;
+                    await _context.SaveChangesAsync();
 
-                await _context.SaveChangesAsync();
+                    // Booking payment: QR ticket is generated INSIDE the same transaction.
+                    // Walk-in bookings get their ticket from the Walk-in flow (it needs the token for Check-in).
+                    if (payment.BookingId.HasValue)
+                    {
+                        var booking = payment.Booking
+                            ?? throw new InvalidOperationException(
+                                "Booking not found for this payment.");
 
-                // Booking payment: generate QR and notify customer.
-                if (payment.BookingId.HasValue)
-                {
-                    var booking = payment.Booking
-                        ?? throw new InvalidOperationException(
-                            "Booking not found for this payment.");
-
-                    // Generate QR only after successful payment.
-                    await _qrTicketService.GenerateQrTicketForPaymentAsync(
-                        booking.Id);
-
-                    // Notify customer that booking is confirmed.
-                    await _notificationService.SendNotificationAsync(
-                        new SendNotificationDto
+                        if (booking.Source != BookingSource.WalkIn)
                         {
-                            UserId = payment.CustomerId!.Value,
-                            Type = NotificationType.BookingConfirmed,
-                            Title = "Booking Confirmed",
-                            Message = $"Your booking {booking.BookingCode} at {booking.Venue?.Name ?? "the venue"} is confirmed.",
-                            RelatedEntityType = "Booking",
-                            RelatedEntityId = booking.Id
-                        });
-                }
+                            await _qrTicketService.GenerateQrTicketForPaymentAsync(
+                                booking.Id);
 
-                await transaction.CommitAsync();
-                return true;
+                            notifyCustomerId = payment.CustomerId;
+                            notifyBookingId = booking.Id;
+                            notifyMessage =
+                                $"Your booking {booking.BookingCode} at {booking.Venue?.Name ?? "the venue"} is confirmed.";
+                        }
+                    }
+
+                    // AuditLog: confirming a cash payment is a sensitive operation (V2 list).
+                    if (payment.Method == PaymentMethod.Cash)
+                    {
+                        await _audit.CreateAuditLogAsync(new CreateAuditLogDto
+                        {
+                            Action = AuditActions.CashPaymentConfirmed,
+                            EntityType = nameof(PaymentTransaction),
+                            EntityId = payment.Id.ToString(),
+                            VenueId = payment.VenueId,
+                            NewValues = new
+                            {
+                                payment.PaymentCode,
+                                payment.Amount,
+                                payment.BookingId,
+                                payment.CustomerSubscriptionId
+                            },
+                            ActorUserId = currentUserId.Value
+                        });
+                    }
+
+                    await transaction.CommitAsync();
+                    confirmed = true;
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    // RowVersion: another request confirmed or expired the same payment first.
+                    await transaction.RollbackAsync();
+                    _context.ChangeTracker.Clear();
+                    return false;
+                }
+                catch
+                {
+                    await transaction.RollbackAsync();
+                    throw;
+                }
             }
-            catch
+
+        AfterCommit:
+
+            // ---- after commit: side effects only ----
+            if (notifyCustomerId.HasValue && notifyMessage != null)
             {
-                await transaction.RollbackAsync();
-                throw;
+                await _notificationService.SendNotificationAsync(
+                    new SendNotificationDto
+                    {
+                        UserId = notifyCustomerId.Value,
+                        Type = NotificationType.PaymentConfirmed,
+                        Title = "Booking Confirmed",
+                        Message = notifyMessage,
+                        RelatedEntityType = "Booking",
+                        RelatedEntityId = notifyBookingId
+                    });
             }
+
+            if (occurrenceToProcess.HasValue)
+                await TriggerWaitingListAsync(occurrenceToProcess.Value);
+
+            return confirmed;
         }
+
         private async Task EnsureCashPaymentPermissionAsync(
-    PaymentTransaction payment,
-    int currentUserId)
+            PaymentTransaction payment,
+            int currentUserId)
         {
             var user = await _userManager.FindByIdAsync(
                 currentUserId.ToString());
@@ -475,53 +566,35 @@ namespace SmartVenue.Business.Services.Payments
             if (await _userManager.IsInRoleAsync(user, AppRoles.PlatformAdmin))
                 return;
 
-            int? venueOwnerId = null;
-            int venueId;
+            // Owner (implicit) or an active employee with the dedicated permission.
+            // The walk-in clerk who took the cash may also record it.
+            var isWalkInBooking = payment.Booking?.Source == BookingSource.WalkIn;
 
-            if (payment.BookingId.HasValue)
+            var allowed = await _employees.HasPermissionAsync(
+                currentUserId, payment.VenueId, "CanConfirmCashPayments");
+
+            if (!allowed && isWalkInBooking)
             {
-                var venue = payment.Booking?.Venue;
-
-                if (venue == null)
-                    throw new InvalidOperationException(
-                        "Booking venue not found.");
-
-                venueId = venue.Id;
-                venueOwnerId = venue.OwnerId;
-            }
-            else if (payment.CustomerSubscriptionId.HasValue)
-            {
-                var plan = payment.CustomerSubscription?.Plan;
-
-                if (plan == null || plan.Venue == null)
-                    throw new InvalidOperationException(
-                        "Subscription plan venue not found.");
-
-                venueId = plan.VenueId;
-                venueOwnerId = plan.Venue.OwnerId;
-            }
-            else
-            {
-                throw new InvalidOperationException(
-                    "Payment target is invalid.");
+                allowed = await _employees.HasPermissionAsync(
+                    currentUserId, payment.VenueId, "CanRegisterWalkIn");
             }
 
-            // Venue Owner permission.
-            if (venueOwnerId == currentUserId)
-                return;
-
-            // Employee must have the dedicated cash permission.
-            var employeeAllowed = await _context.VenueEmployees.AnyAsync(e =>
-                e.UserId == currentUserId &&
-                e.VenueId == venueId &&
-                e.IsActive &&
-                e.CanConfirmCashPayments);
-
-            if (!employeeAllowed)
+            if (!allowed)
                 throw new UnauthorizedAccessException(
                     "You do not have permission to confirm cash payments for this venue.");
         }
 
+        private async Task TriggerWaitingListAsync(int sessionOccurrenceId)
+        {
+            try
+            {
+                await _waitingList.Value.ProcessAvailableCapacityAsync(sessionOccurrenceId);
+            }
+            catch (Exception)
+            {
+                // Best-effort side effect after the payment transaction committed.
+            }
+        }
 
         // =====================================================
         // GET PAYMENT BY ID
@@ -588,23 +661,9 @@ namespace SmartVenue.Business.Services.Payments
 
             if (!isPlatformAdmin)
             {
-                var ownedVenueIds = await _context.Venues
-                    .Where(v => v.OwnerId == currentUserId.Value)
-                    .Select(v => v.Id)
-                    .ToListAsync();
-
-                var employeeVenueIds = await _context.VenueEmployees
-                    .Where(e =>
-                        e.UserId == currentUserId.Value &&
-                        e.IsActive &&
-                        e.CanConfirmCashPayments)
-                    .Select(e => e.VenueId)
-                    .ToListAsync();
-
-                var allowedVenueIds = ownedVenueIds
-                    .Union(employeeVenueIds)
-                    .Distinct()
-                    .ToList();
+                var allowedVenueIds = await _employees.GetManagedVenueIdsAsync(
+                    currentUserId.Value,
+                    "CanConfirmCashPayments");
 
                 query = query.Where(p =>
                     allowedVenueIds.Contains(p.VenueId));
@@ -623,7 +682,10 @@ namespace SmartVenue.Business.Services.Payments
         // MAP ENTITY TO DTO
         // =====================================================
 
-        public async Task<RevenueDto> GetRevenueAsync(int venueId)
+        public async Task<RevenueDto> GetRevenueAsync(
+            int venueId,
+            DateTime? from = null,
+            DateTime? to = null)
         {
             var currentUserId = _currentUser.UserId;
 
@@ -631,39 +693,45 @@ namespace SmartVenue.Business.Services.Payments
                 throw new UnauthorizedAccessException(
                     "You must be logged in to view venue revenue.");
 
-            var isOwner = await _context.Venues
-                .AnyAsync(v =>
-                    v.Id == venueId &&
-                    v.OwnerId == currentUserId.Value);
+            var ownerId = await _venueCatalog.GetVenueOwnerIdAsync(venueId);
 
-            if (!isOwner)
+            if (ownerId != currentUserId.Value)
                 throw new UnauthorizedAccessException(
                     "You are not authorized to view revenue for this venue.");
 
-            var paidPayments = _context.PaymentTransactions
+            var paid = _context.PaymentTransactions
                 .AsNoTracking()
                 .Where(p =>
                     p.VenueId == venueId &&
                     p.Status == PaymentStatus.Paid &&
                     p.PaidAt.HasValue);
 
-            var revenue = await paidPayments
-                .GroupBy(p => p.VenueId)
-                .Select(g => new RevenueDto
-                {
-                    VenueId = g.Key,
-                    TotalRevenue = g.Sum(p => p.Amount),
-                    TotalPaidTransactions = g.Count()
-                })
-                .FirstOrDefaultAsync();
+            if (from.HasValue)
+                paid = paid.Where(p => p.PaidAt >= from.Value);
 
-            return revenue ?? new RevenueDto
+            if (to.HasValue)
+                paid = paid.Where(p => p.PaidAt <= to.Value);
+
+            var rows = await paid
+                .GroupBy(p => p.Method)
+                .Select(g => new
+                {
+                    Method = g.Key,
+                    Total = g.Sum(p => p.Amount),
+                    Count = g.Count()
+                })
+                .ToListAsync();
+
+            return new RevenueDto
             {
                 VenueId = venueId,
-                TotalRevenue = 0,
-                TotalPaidTransactions = 0
+                TotalRevenue = rows.Sum(r => r.Total),
+                TotalPaidTransactions = rows.Sum(r => r.Count),
+                CashRevenue = rows.Where(r => r.Method == PaymentMethod.Cash).Sum(r => r.Total),
+                SimulatedRevenue = rows.Where(r => r.Method == PaymentMethod.Simulated).Sum(r => r.Total)
             };
         }
+
         private static PaymentDto MapToDto(PaymentTransaction payment)
         {
             return new PaymentDto

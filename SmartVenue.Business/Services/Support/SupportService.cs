@@ -7,7 +7,9 @@ using SmartVenue.Business.Entities.Identity;
 using SmartVenue.Business.Entities.Support;
 using SmartVenue.Business.Enums;
 using SmartVenue.Business.Interfaces;
+using SmartVenue.Business.Interfaces.Booking;
 using SmartVenue.Business.Interfaces.Notifications;
+using SmartVenue.Business.Interfaces.Venues;
 using SmartVenue.Business.Interfaces.Support;
 using System;
 using System.Collections.Generic;
@@ -21,12 +23,25 @@ namespace SmartVenue.Business.Services.Support
         private readonly ICurrentUserService _currentUser;
         private readonly INotificationService _notifications;
         private readonly UserManager<ApplicationUser> _userManager;
+        private readonly IVenueManagementService _venues;
+        private readonly IVenueCatalogService _venueCatalog;
+        private readonly IVenueEmployeeService _employees;
+        private readonly IBookingService _bookings;
+
         public SupportService(
             IAppDbContext context,
             ICurrentUserService currentUser,
             UserManager<ApplicationUser> userManager,
-            INotificationService notifications)
+            INotificationService notifications,
+            IVenueManagementService venues,
+            IVenueCatalogService venueCatalog,
+            IVenueEmployeeService employees,
+            IBookingService bookings)
         {
+            _venues = venues;
+            _venueCatalog = venueCatalog;
+            _employees = employees;
+            _bookings = bookings;
             _context = context;
             _currentUser = currentUser;
             _userManager = userManager;
@@ -48,16 +63,15 @@ namespace SmartVenue.Business.Services.Support
             if (!Enum.IsDefined(dto.Type) || !Enum.IsDefined(dto.RoutedTo))
                 throw new Exception("Invalid ticket type or target.");
 
-            var venueExists = await _context.Venues
-                .AnyAsync(v => v.Id == dto.VenueId);
+            // Routing data comes from the Venues interface (V2 contract), not from its tables.
+            var venueExists = await _venues.GetVenueByIdAsync(dto.VenueId) != null;
 
             if (!venueExists)
                 throw new Exception("Venue not found.");
 
             if (dto.RelatedBookingId.HasValue)
             {
-                var booking = await _context.Bookings
-                    .FirstOrDefaultAsync(b => b.Id == dto.RelatedBookingId.Value);
+                var booking = await _bookings.GetBookingByIdAsync(dto.RelatedBookingId.Value);
 
                 if (booking == null)
                     throw new Exception("Booking not found.");
@@ -140,17 +154,9 @@ namespace SmartVenue.Business.Services.Support
             var userId = RequireUserId();
             var isAdmin = await IsPlatformAdminAsync(userId);
 
-            var ownedVenueIds = await _context.Venues
-                .AsNoTracking()
-                .Where(v => v.OwnerId == userId)
-                .Select(v => v.Id)
-                .ToListAsync();
+            var ownedVenueIds = await _venueCatalog.GetOwnedVenueIdsAsync(userId);
 
-            var staffVenueIds = await _context.VenueEmployees
-                .AsNoTracking()
-                .Where(e => e.UserId == userId && e.IsActive)
-                .Select(e => e.VenueId)
-                .ToListAsync();
+            var staffVenueIds = await _employees.GetEmployeeVenueIdsAsync(userId);
 
             var query = _context.SupportTickets
                 .AsNoTracking()
@@ -502,16 +508,11 @@ namespace SmartVenue.Business.Services.Support
 
         private async Task<bool> IsVenueOwnerAsync(int venueId, int userId)
         {
-            return await _context.Venues
-                .AnyAsync(v => v.Id == venueId && v.OwnerId == userId);
+            return await _venueCatalog.GetVenueOwnerIdAsync(venueId) == userId;
         }
         private async Task<bool> IsVenueEmployeeAsync(int venueId, int userId)
         {
-            return await _context.VenueEmployees
-                .AnyAsync(e =>
-                    e.VenueId == venueId &&
-                    e.UserId == userId &&
-                    e.IsActive);
+            return (await _employees.GetActiveEmployeeUserIdsAsync(venueId)).Contains(userId);
         }
 
         private async Task<bool> IsPlatformAdminAsync(int userId)
@@ -588,21 +589,21 @@ namespace SmartVenue.Business.Services.Support
                 CreatedAt = m.CreatedAt
             }).ToList();
 
-                    dto.Attachments = ticket.Attachments
-            .OrderBy(a => a.CreatedAt)
-            .Select(a => new SupportAttachmentDto
-            {
-                Id = a.Id,
-                TicketId = a.TicketId,
-                MessageId = a.MessageId,
-                FileName = a.FileName,
-                StoragePath = a.StoragePath,
-                ContentType = a.ContentType,
-                SizeBytes = a.SizeBytes,
-                UploadedByUserId = a.UploadedByUserId,
-                CreatedAt = a.CreatedAt
-            })
-            .ToList();
+            dto.Attachments = ticket.Attachments
+    .OrderBy(a => a.CreatedAt)
+    .Select(a => new SupportAttachmentDto
+    {
+        Id = a.Id,
+        TicketId = a.TicketId,
+        MessageId = a.MessageId,
+        FileName = a.FileName,
+        StoragePath = a.StoragePath,
+        ContentType = a.ContentType,
+        SizeBytes = a.SizeBytes,
+        UploadedByUserId = a.UploadedByUserId,
+        CreatedAt = a.CreatedAt
+    })
+    .ToList();
             return dto;
         }
     }

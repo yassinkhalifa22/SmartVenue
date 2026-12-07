@@ -25,29 +25,11 @@ namespace SmartVenue.Business.Services.Subscriptions
             _currentUser = currentUser;
         }
 
-        public Task<SubscriptionPlanDto> CreateSubscriptionPlanAsync(
-    CreateSubscriptionPlanDto dto)
-        {
-            return CreatePlanAsync(dto);
-        }
-
-        public Task<SubscriptionPlanDto?> UpdateSubscriptionPlanAsync(
-            int planId,
-            UpdateSubscriptionPlanDto dto)
-        {
-            return UpdatePlanAsync(planId, dto);
-        }
-
-        public Task<List<SubscriptionPlanDto>> GetSubscriptionPlansAsync(
-            int venueId)
-        {
-            return GetVenuePlansAsync(venueId);
-        }
         // ==========================================
         // SUBSCRIPTION PLAN MANAGEMENT
         // ==========================================
 
-        public async Task<SubscriptionPlanDto> CreatePlanAsync(
+        public async Task<SubscriptionPlanDto> CreateSubscriptionPlanAsync(
             CreateSubscriptionPlanDto dto)
         {
             var userId = GetCurrentUserId();
@@ -94,7 +76,7 @@ namespace SmartVenue.Business.Services.Subscriptions
             return MapPlanToDto(plan);
         }
 
-        public async Task<SubscriptionPlanDto?> UpdatePlanAsync(
+        public async Task<SubscriptionPlanDto?> UpdateSubscriptionPlanAsync(
             int planId,
             UpdateSubscriptionPlanDto dto)
         {
@@ -163,7 +145,7 @@ namespace SmartVenue.Business.Services.Subscriptions
             return true;
         }
 
-        public async Task<List<SubscriptionPlanDto>> GetVenuePlansAsync(
+        public async Task<List<SubscriptionPlanDto>> GetSubscriptionPlansAsync(
             int venueId)
         {
             var venue = await _context.Venues
@@ -198,8 +180,8 @@ namespace SmartVenue.Business.Services.Subscriptions
         // CUSTOMER SUBSCRIPTIONS
         // ==========================================
 
-        public async Task<CustomerSubscriptionDto> CreateSubscriptionAsync(
-            CreateCustomerSubscriptionDto dto)
+        public async Task<SubscriptionDto> SubscribeCustomerAsync(
+            CreateSubscriptionDto dto)
         {
             var userId = GetCurrentUserId();
 
@@ -243,28 +225,7 @@ namespace SmartVenue.Business.Services.Subscriptions
                     "Could not retrieve the created subscription.");
         }
 
-        public async Task<SubscriptionDto> SubscribeCustomerAsync(
-    CreateSubscriptionDto dto)
-        {
-            var result = await CreateSubscriptionAsync(dto);
-
-            return new SubscriptionDto
-            {
-                Id = result.Id,
-                PlanId = result.PlanId,
-                PlanName = result.PlanName,
-                VenueId = result.VenueId,
-                VenueName = result.VenueName,
-                Status = result.Status,
-                StartsAt = result.StartsAt,
-                ExpiresAt = result.ExpiresAt,
-                RemainingUses = result.RemainingUses,
-                PricePaid = result.PricePaid,
-                QrTicketId = result.QrTicketId
-            };
-        }
-
-        public async Task<List<CustomerSubscriptionDto>> GetMySubscriptionsAsync()
+        public async Task<List<SubscriptionDto>> GetCustomerSubscriptionsAsync()
         {
             var userId = GetCurrentUserId();
 
@@ -281,27 +242,7 @@ namespace SmartVenue.Business.Services.Subscriptions
                 .Select(MapSubscriptionToDto)
                 .ToList();
         }
-        public async Task<List<SubscriptionDto>> GetCustomerSubscriptionsAsync()
-        {
-            var results = await GetMySubscriptionsAsync();
-
-            return results.Select(result => new SubscriptionDto
-            {
-                Id = result.Id,
-                PlanId = result.PlanId,
-                PlanName = result.PlanName,
-                VenueId = result.VenueId,
-                VenueName = result.VenueName,
-                Status = result.Status,
-                StartsAt = result.StartsAt,
-                ExpiresAt = result.ExpiresAt,
-                RemainingUses = result.RemainingUses,
-                PricePaid = result.PricePaid,
-                QrTicketId = result.QrTicketId
-            }).ToList();
-        }
-
-        public async Task<CustomerSubscriptionDto?> GetMySubscriptionByIdAsync(
+        public async Task<SubscriptionDto?> GetMySubscriptionByIdAsync(
             int subscriptionId)
         {
             var userId = GetCurrentUserId();
@@ -421,10 +362,10 @@ namespace SmartVenue.Business.Services.Subscriptions
             };
         }
 
-        private static CustomerSubscriptionDto MapSubscriptionToDto(
+        private static SubscriptionDto MapSubscriptionToDto(
             CustomerSubscription subscription)
         {
-            return new CustomerSubscriptionDto
+            return new SubscriptionDto
             {
                 Id = subscription.Id,
                 PlanId = subscription.PlanId,

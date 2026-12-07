@@ -1,15 +1,16 @@
-﻿
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using System.Text;
 
 using Microsoft.EntityFrameworkCore;
 
+using SmartVenue.Business.Constants;
 using SmartVenue.Business.DTOs.Ticketing;
 using SmartVenue.Business.Entities.Ticketing;
 using SmartVenue.Business.Enums;
 using SmartVenue.Business.Interfaces;
 using SmartVenue.Business.Interfaces.Visits;
 using SmartVenue.Business.Interfaces.Subscriptions;
+using SmartVenue.Business.Interfaces.Venues;
 
 namespace SmartVenue.Business.Services.Visits
 {
@@ -18,15 +19,18 @@ namespace SmartVenue.Business.Services.Visits
         private readonly IAppDbContext _db;
         private readonly ICurrentUserService _currentUser;
         private readonly ISubscriptionService _subscriptionService;
+        private readonly IVenueEmployeeService _employees;
 
         public VisitService(
             IAppDbContext db,
             ICurrentUserService currentUser,
-            ISubscriptionService subscriptionService)
+            ISubscriptionService subscriptionService,
+            IVenueEmployeeService employees)
         {
             _db = db;
             _currentUser = currentUser;
             _subscriptionService = subscriptionService;
+            _employees = employees;
         }
 
         // ---------------- CHECK IN ----------------
@@ -38,6 +42,8 @@ namespace SmartVenue.Business.Services.Visits
 
             if (!_currentUser.UserId.HasValue)
                 throw new UnauthorizedAccessException("User is not logged in.");
+
+            var userId = _currentUser.UserId.Value;
 
             var tokenHash = Convert.ToHexString(
                 SHA256.HashData(
@@ -54,12 +60,17 @@ namespace SmartVenue.Business.Services.Visits
             if (ticketLookup == null)
                 throw new InvalidOperationException("Invalid QR ticket.");
 
+            // The permission is checked INSIDE the Service (hiding buttons is not security):
+            // the venue owner, or an active employee with CanScanTickets
+            // (the Walk-in clerk may also check in the guest he has just registered).
+            await EnsureCanScanAsync(userId, ticketLookup.VenueId, dto.EntryMethod);
+
             await LockVenueAsync(ticketLookup.VenueId);
 
             // Reload all required data after acquiring the venue lock.
             var ticket = await _db.QrTickets
                 .Include(x => x.Booking)
-                    .ThenInclude(x => x.SessionOccurrence)
+                    .ThenInclude(x => x!.SessionOccurrence)
                 .Include(x => x.CustomerSubscription)
                 .FirstOrDefaultAsync(x => x.Id == ticketLookup.Id);
 
@@ -172,23 +183,15 @@ namespace SmartVenue.Business.Services.Visits
                     "Unsupported QR ticket type.");
             }
 
-            // The employee must belong to the ticket's venue.
-            var venue = await _db.Venues
+            // Venue capacity (the Venue row is already locked by LockVenueAsync).
+            var totalCapacity = await _db.Venues
                 .AsNoTracking()
-                .FirstOrDefaultAsync(x => x.Id == venueId);
+                .Where(x => x.Id == venueId)
+                .Select(x => (int?)x.TotalCapacity)
+                .FirstOrDefaultAsync();
 
-            if (venue == null)
+            if (!totalCapacity.HasValue)
                 throw new InvalidOperationException("Venue not found.");
-
-            var employee = await _db.VenueEmployees
-                .FirstOrDefaultAsync(x =>
-                    x.UserId == _currentUser.UserId.Value &&
-                    x.VenueId == venueId &&
-                    x.IsActive);
-
-            if (employee == null)
-                throw new UnauthorizedAccessException(
-                    "You are not an active employee of this venue.");
 
             // Prevent the same ticket from having two simultaneous visits.
             var alreadyCheckedIn = await _db.Visits.AnyAsync(x =>
@@ -199,12 +202,12 @@ namespace SmartVenue.Business.Services.Visits
                 throw new InvalidOperationException(
                     "This QR ticket already has an active visit.");
 
-            var currentOccupancy =
-                await GetLatestOccupancyInternalAsync(venueId);
+            // Occupancy = sum of PartySize of the open visits, read AFTER the lock.
+            var currentOccupancy = await GetOpenOccupancyAsync(venueId);
 
             var newOccupancy = currentOccupancy + partySize;
 
-            if (newOccupancy > venue.TotalCapacity)
+            if (newOccupancy > totalCapacity.Value)
                 throw new InvalidOperationException(
                     "Venue capacity would be exceeded.");
 
@@ -224,8 +227,11 @@ namespace SmartVenue.Business.Services.Visits
                 Status = VisitStatus.InProgress,
 
                 CheckInAt = now,
-                CheckedInByEmployeeId = employee.Id,
-                EntryMethod = EntryMethod.QrScan
+                CheckedInByEmployeeId = userId,
+                EntryMethod = dto.EntryMethod,
+
+                CreatedAt = now,
+                CreatedBy = userId
             };
 
             _db.Visits.Add(visit);
@@ -236,17 +242,6 @@ namespace SmartVenue.Business.Services.Visits
             {
                 ticket.Status = TicketStatus.Used;
             }
-
-            var occupancyRecord = new OccupancyRecord
-            {
-                VenueId = venueId,
-                VisitId = visit.Id,
-                OccupancyCount = newOccupancy,
-                Delta = partySize,
-                RecordedAt = now
-            };
-
-            _db.OccupancyRecords.Add(occupancyRecord);
 
             // Consume exactly one use for every successful subscription check-in.
             if (isSubscription)
@@ -263,7 +258,21 @@ namespace SmartVenue.Business.Services.Visits
                 }
             }
 
-            // Save visit, occupancy and subscription usage in the same transaction.
+            // Save the visit first so its Id can be written in the OccupancyRecord.
+            await _db.SaveChangesAsync();
+
+            _db.OccupancyRecords.Add(new OccupancyRecord
+            {
+                VenueId = venueId,
+                VisitId = visit.Id,
+                OccupancyCount = newOccupancy,
+                Delta = partySize,
+                RecordedAt = now,
+                CreatedAt = now,
+                CreatedBy = userId
+            });
+
+            // Visit, occupancy snapshot and subscription usage commit together.
             await _db.SaveChangesAsync();
 
             await transaction.CommitAsync();
@@ -278,6 +287,8 @@ namespace SmartVenue.Business.Services.Visits
             if (!_currentUser.UserId.HasValue)
                 throw new UnauthorizedAccessException("User is not logged in.");
 
+            var userId = _currentUser.UserId.Value;
+
             await using var transaction =
                 await _db.Database.BeginTransactionAsync();
 
@@ -287,6 +298,8 @@ namespace SmartVenue.Business.Services.Visits
 
             if (visitLookup == null)
                 throw new InvalidOperationException("Visit not found.");
+
+            await EnsureCanScanAsync(userId, visitLookup.VenueId, EntryMethod.QrScan);
 
             await LockVenueAsync(visitLookup.VenueId);
 
@@ -300,18 +313,7 @@ namespace SmartVenue.Business.Services.Visits
                 throw new InvalidOperationException(
                     "This visit is not active.");
 
-            var employee = await _db.VenueEmployees
-                .FirstOrDefaultAsync(x =>
-                    x.UserId == _currentUser.UserId.Value &&
-                    x.VenueId == visit.VenueId &&
-                    x.IsActive);
-
-            if (employee == null)
-                throw new UnauthorizedAccessException(
-                    "You are not an active employee of this venue.");
-
-            var currentOccupancy =
-                await GetLatestOccupancyInternalAsync(visit.VenueId);
+            var currentOccupancy = await GetOpenOccupancyAsync(visit.VenueId);
 
             if (currentOccupancy < visit.PartySize)
                 throw new InvalidOperationException(
@@ -321,21 +323,21 @@ namespace SmartVenue.Business.Services.Visits
 
             visit.Status = VisitStatus.Completed;
             visit.CheckOutAt = now;
-            visit.CheckedOutByEmployeeId = employee.Id;
+            visit.CheckedOutByEmployeeId = userId;
             visit.ExitMethod = ExitMethod.QrScan;
+            visit.UpdatedAt = now;
+            visit.UpdatedBy = userId;
 
-            var newOccupancy = currentOccupancy - visit.PartySize;
-
-            var occupancyRecord = new OccupancyRecord
+            _db.OccupancyRecords.Add(new OccupancyRecord
             {
                 VenueId = visit.VenueId,
                 VisitId = visit.Id,
-                OccupancyCount = newOccupancy,
+                OccupancyCount = currentOccupancy - visit.PartySize,
                 Delta = -visit.PartySize,
-                RecordedAt = now
-            };
-
-            _db.OccupancyRecords.Add(occupancyRecord);
+                RecordedAt = now,
+                CreatedAt = now,
+                CreatedBy = userId
+            });
 
             await _db.SaveChangesAsync();
 
@@ -355,7 +357,7 @@ namespace SmartVenue.Business.Services.Visits
             if (visit == null)
                 return null;
 
-            if (!await IsActiveEmployeeOfVenueAsync(visit.VenueId))
+            if (!await IsStaffOfVenueAsync(visit.VenueId))
                 return null;
 
             return MapToDto(visit);
@@ -366,7 +368,7 @@ namespace SmartVenue.Business.Services.Visits
         public async Task<IReadOnlyList<VisitDto>>
             GetActiveVisitsByVenueAsync(int venueId)
         {
-            if (!await IsActiveEmployeeOfVenueAsync(venueId))
+            if (!await IsStaffOfVenueAsync(venueId))
                 throw new UnauthorizedAccessException(
                     "You are not an active employee of this venue.");
 
@@ -381,15 +383,41 @@ namespace SmartVenue.Business.Services.Visits
             return visits.Select(MapToDto).ToList();
         }
 
+        public async Task<IReadOnlyList<VisitDto>> GetVenueVisitsAsync(
+            int venueId,
+            DateTime? from = null,
+            DateTime? to = null)
+        {
+            if (!await IsStaffOfVenueAsync(venueId))
+                throw new UnauthorizedAccessException(
+                    "You are not an active employee of this venue.");
+
+            var query = _db.Visits
+                .AsNoTracking()
+                .Where(x => x.VenueId == venueId);
+
+            if (from.HasValue)
+                query = query.Where(x => x.CheckInAt >= from.Value);
+
+            if (to.HasValue)
+                query = query.Where(x => x.CheckInAt <= to.Value);
+
+            var visits = await query
+                .OrderByDescending(x => x.CheckInAt)
+                .ToListAsync();
+
+            return visits.Select(MapToDto).ToList();
+        }
+
         // ---------------- CURRENT OCCUPANCY ----------------
 
         public async Task<int> GetCurrentOccupancyAsync(int venueId)
         {
-            if (!await IsActiveEmployeeOfVenueAsync(venueId))
+            if (!await IsStaffOfVenueAsync(venueId))
                 throw new UnauthorizedAccessException(
                     "You are not an active employee of this venue.");
 
-            return await GetLatestOccupancyInternalAsync(venueId);
+            return await GetOpenOccupancyAsync(venueId);
         }
 
         // ---------------- VENUE CAPACITY ----------------
@@ -399,7 +427,7 @@ namespace SmartVenue.Business.Services.Visits
             if (venueId <= 0)
                 throw new ArgumentException("Invalid venue ID.");
 
-            if (!await IsActiveEmployeeOfVenueAsync(venueId))
+            if (!await IsStaffOfVenueAsync(venueId))
                 throw new UnauthorizedAccessException(
                     "You are not an active employee of this venue.");
 
@@ -414,7 +442,88 @@ namespace SmartVenue.Business.Services.Visits
             return capacity.Value;
         }
 
+        // ---------------- CONTRACTS FOR OTHER MODULES ----------------
+
+        public async Task<bool> HasCompletedVisitAsync(
+            int customerId,
+            int venueId,
+            int visitId)
+        {
+            return await _db.Visits
+                .AsNoTracking()
+                .AnyAsync(v =>
+                    v.Id == visitId &&
+                    v.VenueId == venueId &&
+                    v.Status == VisitStatus.Completed &&
+                    ((v.Booking != null && v.Booking.CustomerId == customerId) ||
+                     (v.CustomerSubscription != null &&
+                      v.CustomerSubscription.CustomerId == customerId)));
+        }
+
+        public async Task<VisitStatsDto> GetVisitStatsAsync(
+            int venueId,
+            DateTime? from = null,
+            DateTime? to = null)
+        {
+            var userId = _currentUser.UserId
+                ?? throw new UnauthorizedAccessException("User is not logged in.");
+
+            var allowed =
+                _currentUser.IsInRole(AppRoles.PlatformAdmin) ||
+                await _employees.HasPermissionAsync(userId, venueId, "CanScanTickets");
+
+            if (!allowed)
+                throw new UnauthorizedAccessException(
+                    "You are not allowed to view visit statistics for this venue.");
+
+            var query = _db.Visits
+                .AsNoTracking()
+                .Where(v => v.VenueId == venueId);
+
+            if (from.HasValue)
+                query = query.Where(v => v.CheckInAt >= from.Value);
+
+            if (to.HasValue)
+                query = query.Where(v => v.CheckInAt <= to.Value);
+
+            var total = await query.CountAsync();
+
+            var subscriptionVisits = await query
+                .CountAsync(v => v.CustomerSubscriptionId != null);
+
+            var average = total == 0
+                ? 0d
+                : await query.AverageAsync(v => (double)v.PartySize);
+
+            return new VisitStatsDto
+            {
+                VenueId = venueId,
+                TotalVisits = total,
+                SubscriptionVisits = subscriptionVisits,
+                AveragePartySize = Math.Round(average, 2)
+            };
+        }
+
         // ---------------- HELPERS ----------------
+
+        private async Task EnsureCanScanAsync(
+            int userId,
+            int venueId,
+            EntryMethod entryMethod)
+        {
+            var allowed = await _employees.HasPermissionAsync(
+                userId, venueId, "CanScanTickets");
+
+            if (!allowed && entryMethod == EntryMethod.WalkIn)
+            {
+                allowed = await _employees.HasPermissionAsync(
+                    userId, venueId, "CanRegisterWalkIn");
+            }
+
+            if (!allowed)
+                throw new UnauthorizedAccessException(
+                    "You are not allowed to scan tickets for this venue.");
+        }
 
         private async Task LockVenueAsync(int venueId)
         {
@@ -429,27 +538,22 @@ namespace SmartVenue.Business.Services.Visits
                 throw new InvalidOperationException("Venue not found.");
         }
 
-        private async Task<bool> IsActiveEmployeeOfVenueAsync(int venueId)
+        private async Task<bool> IsStaffOfVenueAsync(int venueId)
         {
             if (!_currentUser.UserId.HasValue)
                 return false;
 
-            return await _db.VenueEmployees.AnyAsync(x =>
-                x.UserId == _currentUser.UserId.Value &&
-                x.VenueId == venueId &&
-                x.IsActive);
+            return await _employees.HasPermissionAsync(
+                _currentUser.UserId.Value, venueId, "CanScanTickets");
         }
 
-        private async Task<int> GetLatestOccupancyInternalAsync(int venueId)
+        private async Task<int> GetOpenOccupancyAsync(int venueId)
         {
-            var latestOccupancy = await _db.OccupancyRecords
-                .Where(x => x.VenueId == venueId)
-                .OrderByDescending(x => x.RecordedAt)
-                .ThenByDescending(x => x.Id)
-                .Select(x => (int?)x.OccupancyCount)
-                .FirstOrDefaultAsync();
-
-            return latestOccupancy ?? 0;
+            return await _db.Visits
+                .Where(x =>
+                    x.VenueId == venueId &&
+                    x.Status == VisitStatus.InProgress)
+                .SumAsync(x => (int?)x.PartySize) ?? 0;
         }
 
         private static VisitDto MapToDto(Visit visit)

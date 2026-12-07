@@ -9,6 +9,10 @@ using SmartVenue.Business.Entities.Identity;
 using SmartVenue.Business.Enums;
 using SmartVenue.Business.Interfaces;
 using SmartVenue.Business.Interfaces.Administration;
+using SmartVenue.Business.Interfaces.Booking;
+using SmartVenue.Business.Interfaces.Payments;
+using SmartVenue.Business.Interfaces.Reviews;
+using SmartVenue.Business.Interfaces.Visits;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -25,14 +29,29 @@ namespace SmartVenue.Business.Services.Administration
         private readonly IUserManagementService _userManagement;
         private readonly IAuditService _audit;
         private readonly ICurrentUserService _currentUser;
+        private readonly IReviewService _reviews;
+        private readonly IBookingService _bookings;
+        private readonly IPaymentService _payments;
+        private readonly IVisitService _visits;
+        private readonly IOccupancyService _occupancy;
 
         public PlatformAdminService(
             IAppDbContext db,
             UserManager<ApplicationUser> users,
             IUserManagementService userManagement,
             IAuditService audit,
-            ICurrentUserService currentUser)
+            ICurrentUserService currentUser,
+            IReviewService reviews,
+            IBookingService bookings,
+            IPaymentService payments,
+            IVisitService visits,
+            IOccupancyService occupancy)
         {
+            _reviews = reviews;
+            _bookings = bookings;
+            _payments = payments;
+            _visits = visits;
+            _occupancy = occupancy;
             _db = db;
             _users = users;
             _userManagement = userManagement;

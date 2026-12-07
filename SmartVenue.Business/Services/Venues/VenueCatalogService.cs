@@ -3,9 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using SmartVenue.Business.Constants;
+using SmartVenue.Business.DTOs.Administration;
 using SmartVenue.Business.DTOs.Venue;
 using SmartVenue.Business.Entities.Venues;
 using SmartVenue.Business.Interfaces;
+using SmartVenue.Business.Interfaces.Administration;
 using SmartVenue.Business.Interfaces.Venues;
 
 namespace SmartVenue.Business.Services.Venues
@@ -15,10 +18,16 @@ namespace SmartVenue.Business.Services.Venues
         private readonly IAppDbContext _context;
         private readonly ICurrentUserService _currentUser;
 
-        public VenueCatalogService(IAppDbContext context, ICurrentUserService currentUser)
+        private readonly IAuditService _audit;
+
+        public VenueCatalogService(
+            IAppDbContext context,
+            ICurrentUserService currentUser,
+            IAuditService audit)
         {
             _context = context;
             _currentUser = currentUser;
+            _audit = audit;
         }
 
         public async Task<VenueOfferingDto> AddVenueOfferingAsync(CreateVenueOfferingDto dto)
@@ -52,6 +61,8 @@ namespace SmartVenue.Business.Services.Venues
             if (offering == null)
                 return null;
 
+            var oldPrice = offering.BasePrice;
+
             offering.Name = dto.Name.Trim();
             offering.Description = dto.Description?.Trim();
             offering.BasePrice = dto.BasePrice;
@@ -60,6 +71,21 @@ namespace SmartVenue.Business.Services.Venues
             offering.UpdatedBy = _currentUser.UserId;
 
             await _context.SaveChangesAsync();
+
+            // AuditLog: price changes (V2 list).
+            if (oldPrice != offering.BasePrice)
+            {
+                await _audit.CreateAuditLogAsync(new CreateAuditLogDto
+                {
+                    Action = AuditActions.VenuePricesChanged,
+                    EntityType = nameof(VenueOffering),
+                    EntityId = offering.Id.ToString(),
+                    VenueId = offering.VenueId,
+                    OldValues = new { BasePrice = oldPrice },
+                    NewValues = new { offering.BasePrice }
+                });
+            }
+
             return MapToDto(offering);
         }
 
@@ -93,21 +119,41 @@ namespace SmartVenue.Business.Services.Venues
                 .ToListAsync();
         }
 
-        public async Task<bool> UpdateVenueRatingAsync(int venueId, decimal averageRating, int reviewCount)
+        public async Task<VenuePolicyDto?> GetVenuePolicyAsync(int venueId)
         {
-            var venue = await _context.Venues
-                .FirstOrDefaultAsync(v => v.Id == venueId);
+            return await _context.VenuePolicies
+                .AsNoTracking()
+                .Where(p => p.VenueId == venueId)
+                .Select(p => new VenuePolicyDto
+                {
+                    VenueId = p.VenueId,
+                    CancellationCutoffMinutes = p.CancellationCutoffMinutes,
+                    MaxPartySize = p.MaxPartySize,
+                    RequiresPayment = p.RequiresPayment,
+                    HoldMinutes = p.HoldMinutes,
+                    WaitingListOfferMinutes = p.WaitingListOfferMinutes,
+                    AllowReviews = p.AllowReviews,
+                    ShowPublicOccupancy = p.ShowPublicOccupancy
+                })
+                .FirstOrDefaultAsync();
+        }
 
-            if (venue == null)
-                return false;
+        public async Task<int?> GetVenueOwnerIdAsync(int venueId)
+        {
+            return await _context.Venues
+                .AsNoTracking()
+                .Where(v => v.Id == venueId)
+                .Select(v => v.OwnerId)
+                .FirstOrDefaultAsync();
+        }
 
-            venue.AverageRating = Math.Clamp(Math.Round(averageRating, 2), 0m, 5m);
-            venue.ReviewCount = Math.Max(0, reviewCount);
-            venue.UpdatedAt = DateTime.UtcNow;
-            venue.UpdatedBy = _currentUser.UserId;
-
-            await _context.SaveChangesAsync();
-            return true;
+        public async Task<List<int>> GetOwnedVenueIdsAsync(int ownerId)
+        {
+            return await _context.Venues
+                .AsNoTracking()
+                .Where(v => v.OwnerId == ownerId)
+                .Select(v => v.Id)
+                .ToListAsync();
         }
 
         private static VenueOfferingDto MapToDto(VenueOffering offering)

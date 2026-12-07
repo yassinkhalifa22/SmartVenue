@@ -7,6 +7,11 @@ using SmartVenue.Business.DTOs.WaitingList;
 using SmartVenue.Business.Entities.WaitingList;
 using SmartVenue.Business.Enums;
 using SmartVenue.Business.Interfaces;
+using SmartVenue.Business.Interfaces.Administration;
+using SmartVenue.Business.Constants;
+using SmartVenue.Business.DTOs.Booking;
+using SmartVenue.Business.Interfaces.Booking;
+using SmartVenue.Business.Interfaces.Venues;
 using SmartVenue.Business.Interfaces.Notifications;
 using SmartVenue.Business.Interfaces.WaitingList;
 
@@ -14,21 +19,35 @@ namespace SmartVenue.Business.Services.WaitingList
 {
     public class WaitingListService : IWaitingListService
     {
-        // TODO(Member 1): VenuePolicy.WaitingListOfferMinutes / PlatformSetting.
-        private const int OfferMinutes = 15;
+        private const int FallbackOfferMinutes = 10;
 
         private readonly IAppDbContext _context;
         private readonly ICurrentUserService _currentUser;
         private readonly INotificationService _notifications;
+        private readonly IBookingService _bookingService;
+        private readonly IVenueSessionService _sessionService;
+        private readonly IVenueCatalogService _venueCatalog;
+        private readonly IPlatformSettingsReader _settings;
+
+        // Re-entrancy guard: Process -> CreateBooking / CancelBooking -> Process must not loop.
+        private readonly HashSet<int> _processing = new();
 
         public WaitingListService(
             IAppDbContext context,
             ICurrentUserService currentUser,
-            INotificationService notifications)
+            INotificationService notifications,
+            IBookingService bookingService,
+            IVenueSessionService sessionService,
+            IVenueCatalogService venueCatalog,
+            IPlatformSettingsReader settings)
         {
             _context = context;
             _currentUser = currentUser;
             _notifications = notifications;
+            _bookingService = bookingService;
+            _sessionService = sessionService;
+            _venueCatalog = venueCatalog;
+            _settings = settings;
         }
 
         // ---------------- JOIN ----------------
@@ -41,9 +60,8 @@ namespace SmartVenue.Business.Services.WaitingList
             if (dto.PartySize < 1)
                 throw new Exception("Party size must be at least 1.");
 
-            var occurrence = await _context.SessionOccurrences
-                .AsNoTracking()
-                .FirstOrDefaultAsync(o => o.Id == dto.SessionOccurrenceId);
+            var occurrence = await _sessionService
+                .GetSessionOccurrenceByIdAsync(dto.SessionOccurrenceId);
 
             if (occurrence == null)
                 throw new Exception("Session not found.");
@@ -54,17 +72,15 @@ namespace SmartVenue.Business.Services.WaitingList
             if (occurrence.StartAt <= DateTime.UtcNow)
                 throw new Exception("This session has already started.");
 
-            var maxParty = await _context.VenuePolicies
-                .AsNoTracking()
-                .Where(p => p.VenueId == occurrence.VenueId)
-                .Select(p => (int?)p.MaxPartySize)
-                .FirstOrDefaultAsync();
+            var policy = await _venueCatalog.GetVenuePolicyAsync(occurrence.VenueId);
 
-            if (maxParty.HasValue && dto.PartySize > maxParty.Value)
+            if (policy != null && dto.PartySize > policy.MaxPartySize)
                 throw new Exception("Party size exceeds the venue limit.");
 
             // Waiting list is only for sessions that cannot fit the party.
-            var available = occurrence.Capacity - occurrence.ReservedCount;
+            // (Seats held for other offers are already inside ReservedCount.)
+            // GetAvailableCapacityAsync also expires stale holds first (lazy expiry).
+            var available = await _bookingService.GetAvailableCapacityAsync(occurrence.Id);
             if (available >= dto.PartySize)
                 throw new Exception("Seats are available. Please book directly.");
 
@@ -84,7 +100,9 @@ namespace SmartVenue.Business.Services.WaitingList
                 SessionOccurrenceId = occurrence.Id,
                 CustomerId = userId,
                 PartySize = dto.PartySize,
-                Status = WaitingListStatus.Waiting
+                Status = WaitingListStatus.Waiting,
+                CreatedAt = DateTime.UtcNow,
+                CreatedBy = userId
             };
 
             await _context.WaitingListEntries.AddAsync(entry);
@@ -143,54 +161,65 @@ namespace SmartVenue.Business.Services.WaitingList
         }
 
         // ---------------- PROCESS ----------------
-        // Called by BookingService after a cancellation or an expired hold.
+        // Called by BookingService / PaymentService after a cancellation or an expired Hold.
 
         public async Task ProcessAvailableCapacityAsync(int sessionOccurrenceId)
         {
-            var occurrence = await _context.SessionOccurrences
-                .AsNoTracking()
-                .FirstOrDefaultAsync(o => o.Id == sessionOccurrenceId);
-
-            if (occurrence == null ||
-                occurrence.Status != SessionOccurrenceStatus.Open ||
-                occurrence.StartAt <= DateTime.UtcNow)
+            if (!_processing.Add(sessionOccurrenceId))
                 return;
 
-            await ExpireStaleOffersAsync(sessionOccurrenceId);
-
-            // Seats already offered to someone else are not free.
-            // TODO(Islam): once the Hold reserves seats in ReservedCount,
-            // remove the liveOfferSeats subtraction (it would count twice).
-            var liveOfferSeats = await _context.WaitingListEntries
-                .Where(e => e.SessionOccurrenceId == sessionOccurrenceId &&
-                            e.Status == WaitingListStatus.Notified)
-                .SumAsync(e => (int?)e.PartySize) ?? 0;
-
-            var available = occurrence.Capacity
-                            - occurrence.ReservedCount
-                            - liveOfferSeats;
-
-            if (available <= 0)
-                return;
-
-            // Oldest first; a party that does not fit keeps its place.
-            var waiting = await _context.WaitingListEntries
-                .Where(e => e.SessionOccurrenceId == sessionOccurrenceId &&
-                            e.Status == WaitingListStatus.Waiting)
-                .OrderBy(e => e.CreatedAt)
-                .ThenBy(e => e.Id)
-                .ToListAsync();
-
-            foreach (var entry in waiting)
+            try
             {
-                if (entry.PartySize > available)
-                    continue;
+                // Offers that were not accepted in time pass the chance to the next person.
+                await ExpireStaleOffersAsync(sessionOccurrenceId);
 
-                await SendWaitingListOfferAsync(entry.Id);
-                available -= entry.PartySize;
+                var occurrence = await _sessionService
+                    .GetSessionOccurrenceByIdAsync(sessionOccurrenceId);
+
+                if (occurrence == null ||
+                    occurrence.Status != SessionOccurrenceStatus.Open ||
+                    occurrence.StartAt <= DateTime.UtcNow)
+                    return;
+
+                // A Hold is a real Pending booking, so its seats are already inside ReservedCount.
+                // Nothing else must be subtracted here (that would count them twice).
+                var available = await _bookingService.GetAvailableCapacityAsync(sessionOccurrenceId);
 
                 if (available <= 0)
-                    break;
+                    return;
+
+                // Oldest first; a party that does not fit keeps its place.
+                var waiting = await _context.WaitingListEntries
+                    .Where(e => e.SessionOccurrenceId == sessionOccurrenceId &&
+                                e.Status == WaitingListStatus.Waiting)
+                    .OrderBy(e => e.CreatedAt)
+                    .ThenBy(e => e.Id)
+                    .ToListAsync();
+
+                foreach (var entry in waiting)
+                {
+                    if (entry.PartySize > available)
+                        continue;
+
+                    try
+                    {
+                        await SendWaitingListOfferAsync(entry.Id);
+                        available -= entry.PartySize;
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // This customer cannot hold the seats right now (e.g. party limit).
+                        // He keeps his place; the next one is tried.
+                        _context.ChangeTracker.Clear();
+                    }
+
+                    if (available <= 0)
+                        break;
+                }
+            }
+            finally
+            {
+                _processing.Remove(sessionOccurrenceId);
             }
         }
 
@@ -209,14 +238,52 @@ namespace SmartVenue.Business.Services.WaitingList
             if (entry.Status != WaitingListStatus.Waiting)
                 throw new Exception("This request is not waiting.");
 
+            var occurrence = await _sessionService
+                .GetSessionOccurrenceByIdAsync(entry.SessionOccurrenceId)
+                ?? throw new InvalidOperationException("Session not found.");
+
+            // The offer lasts WaitingListOfferMinutes of the venue policy, else the platform default.
+            var policy = await _venueCatalog.GetVenuePolicyAsync(entry.VenueId);
+            var offerMinutes = policy is { WaitingListOfferMinutes: > 0 }
+                ? policy.WaitingListOfferMinutes
+                : await _settings.GetIntAsync(
+                    PlatformSettingKeys.DefaultWaitingListOfferMinutes,
+                    FallbackOfferMinutes);
+
+            // The Hold is a real Pending booking created through IBookingService, so the seats are
+            // protected by the same Transaction + RowVersion rules. The cheapest active ticket type is
+            // used; the customer can still change the tickets of the hold before paying.
+            var ticketType = occurrence.TicketTypes
+                .Where(t => t.IsActive)
+                .OrderBy(t => t.Price)
+                .FirstOrDefault()
+                ?? throw new InvalidOperationException("The session has no active ticket type.");
+
+            var hold = await _bookingService.CreateBookingAsync(
+                entry.CustomerId,
+                new CreateBookingDto
+                {
+                    VenueId = entry.VenueId,
+                    VenueOfferingId = occurrence.VenueOfferingId,
+                    SessionOccurrenceId = entry.SessionOccurrenceId,
+                    Items = new List<CreateBookingItemDto>
+                    {
+                        new()
+                        {
+                            SessionTicketTypeId = ticketType.Id,
+                            Quantity = entry.PartySize
+                        }
+                    },
+                    HoldMinutesOverride = offerMinutes
+                });
+
             var now = DateTime.UtcNow;
 
-            // TODO(Islam): create the Hold booking through IBookingService
-            // and keep its id:  entry.HeldBookingId = <held booking id>;
-
             entry.Status = WaitingListStatus.Notified;
+            entry.HeldBookingId = hold.BookingId;
             entry.NotifiedAt = now;
-            entry.OfferExpiresAt = now.AddMinutes(OfferMinutes);
+            entry.OfferExpiresAt = hold.HoldExpiresAt ?? now.AddMinutes(offerMinutes);
+            entry.UpdatedAt = now;
             await _context.SaveChangesAsync();
 
             await _notifications.SendNotificationAsync(new SendNotificationDto
@@ -224,7 +291,7 @@ namespace SmartVenue.Business.Services.WaitingList
                 UserId = entry.CustomerId,
                 Type = NotificationType.WaitingListOffer,
                 Title = "A seat is available",
-                Message = $"A seat opened up. Please confirm within {OfferMinutes} minutes.",
+                Message = $"A seat opened up. Please confirm within {offerMinutes} minutes.",
                 RelatedEntityType = "WaitingListEntry",
                 RelatedEntityId = entry.Id
             });
@@ -247,7 +314,7 @@ namespace SmartVenue.Business.Services.WaitingList
                 throw new UnauthorizedAccessException(
                     "You can only accept your own offer.");
 
-            if (entry.Status != WaitingListStatus.Notified)
+            if (entry.Status != WaitingListStatus.Notified || !entry.HeldBookingId.HasValue)
                 throw new Exception("There is no active offer for this request.");
 
             if (entry.OfferExpiresAt.HasValue &&
@@ -257,13 +324,38 @@ namespace SmartVenue.Business.Services.WaitingList
                 throw new Exception("The offer has expired.");
             }
 
-            // TODO(Islam): complete the held booking (confirm or pay) first.
-            // After it succeeds, enable these lines:
-            //   entry.Status = WaitingListStatus.Accepted;
-            //   await _context.SaveChangesAsync();
-            //   return (await MapAsync(new List<WaitingListEntry> { entry }))[0];
-            throw new NotImplementedException(
-                "Accepting an offer needs the booking Hold from Member 2.");
+            var held = await _bookingService.GetBookingByIdAsync(entry.HeldBookingId.Value);
+
+            if (held == null ||
+                !string.Equals(held.Status, nameof(BookingStatus.Pending), StringComparison.OrdinalIgnoreCase))
+            {
+                await ExpireWaitingListOfferAsync(entry.Id);
+                throw new Exception("The offer is no longer available.");
+            }
+
+            var policy = await _venueCatalog.GetVenuePolicyAsync(entry.VenueId);
+            var mustPay = policy?.RequiresPayment == true && held.TotalAmount > 0;
+
+            // Free hold: confirm it now (QR + notification are issued by the booking service).
+            // Paid hold: the customer finishes through the normal payment page using HeldBookingId;
+            // the hold keeps the seats until the offer deadline.
+            if (!mustPay)
+            {
+                var confirmed = await _bookingService.ChangeBookingStatusAsync(
+                    held.BookingId,
+                    BookingStatus.Confirmed,
+                    userId,
+                    "Waiting list offer accepted");
+
+                if (!confirmed)
+                    throw new Exception("The offer could not be confirmed. Please try again.");
+            }
+
+            entry.Status = WaitingListStatus.Accepted;
+            entry.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+
+            return (await MapAsync(new List<WaitingListEntry> { entry }))[0];
         }
 
         public async Task ExpireWaitingListOfferAsync(int entryId)
@@ -305,15 +397,23 @@ namespace SmartVenue.Business.Services.WaitingList
 
         private async Task ExpireEntryAsync(WaitingListEntry entry)
         {
+            // Save the new status first: releasing the hold calls back into Process.
             entry.Status = WaitingListStatus.Expired;
-            await ReleaseHoldAsync(entry);
+            entry.UpdatedAt = DateTime.UtcNow;
             await _context.SaveChangesAsync();
+
+            await ReleaseHoldAsync(entry);
         }
 
-        // TODO(Islam): cancel entry.HeldBookingId through IBookingService.
-        private Task ReleaseHoldAsync(WaitingListEntry entry)
+        // Cancels the held booking through IBookingService: the seats go back to the session.
+        private async Task ReleaseHoldAsync(WaitingListEntry entry)
         {
-            return Task.CompletedTask;
+            if (!entry.HeldBookingId.HasValue)
+                return;
+
+            await _bookingService.CancelBookingAsync(
+                entry.HeldBookingId.Value,
+                entry.CustomerId);
         }
 
         private async Task<int> GetPositionAsync(WaitingListEntry e)

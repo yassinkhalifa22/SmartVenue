@@ -1,29 +1,28 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using SmartVenue.Business.DTOs.VenueEmployee;
 using SmartVenue.Business.Entities.Identity;
 using SmartVenue.Business.Interfaces;
 using SmartVenue.Business.Interfaces.Venues;
 
-namespace SmartVenue.Business.Services.Venues
+namespace SmartVenue.Business.Services.Visits
 {
     public class VenueEmployeeService : IVenueEmployeeService
     {
         private readonly IAppDbContext _context;
         private readonly ICurrentUserService _currentUser;
+        private readonly IVenueCatalogService _venueCatalog;
 
         public VenueEmployeeService(
             IAppDbContext context,
-            ICurrentUserService currentUser)
+            ICurrentUserService currentUser,
+            IVenueCatalogService venueCatalog)
         {
             _context = context;
             _currentUser = currentUser;
+            _venueCatalog = venueCatalog;
         }
 
-        // Add a new employee to a venue
-        public async Task<VenueEmployeeDto> AddEmployeeAsync(
+        public async Task<VenueEmployeeDto> AddVenueEmployeeAsync(
             CreateVenueEmployeeDto dto)
         {
             await EnsureVenueOwnerAsync(dto.VenueId);
@@ -50,7 +49,10 @@ namespace SmartVenue.Business.Services.Venues
                 IsActive = true,
                 CanScanTickets = dto.CanScanTickets,
                 CanRegisterWalkIn = dto.CanRegisterWalkIn,
-                CanAdjustOccupancy = dto.CanAdjustOccupancy
+                CanAdjustOccupancy = dto.CanAdjustOccupancy,
+                CanConfirmCashPayments = dto.CanConfirmCashPayments,
+                CreatedAt = DateTime.UtcNow,
+                CreatedBy = _currentUser.UserId
             };
 
             await _context.VenueEmployees.AddAsync(employee);
@@ -59,7 +61,6 @@ namespace SmartVenue.Business.Services.Venues
             return await GetEmployeeDtoAsync(employee.Id);
         }
 
-        // Get all employees for a specific venue
         public async Task<List<VenueEmployeeDto>> GetVenueEmployeesAsync(
             int venueId)
         {
@@ -74,13 +75,11 @@ namespace SmartVenue.Business.Services.Venues
             return employees.Select(MapToDto).ToList();
         }
 
-        // Get employee details
         public async Task<VenueEmployeeDto?> GetEmployeeByIdAsync(
             int employeeId)
         {
             var employee = await _context.VenueEmployees
                 .Include(e => e.User)
-                .Include(e => e.Venue)
                 .FirstOrDefaultAsync(e => e.Id == employeeId);
 
             if (employee == null)
@@ -91,8 +90,7 @@ namespace SmartVenue.Business.Services.Venues
             return MapToDto(employee);
         }
 
-        // Update employee permissions and status
-        public async Task<VenueEmployeeDto?> UpdateEmployeeAsync(
+        public async Task<VenueEmployeeDto?> UpdateVenueEmployeeAsync(
             int employeeId,
             UpdateVenueEmployeeDto dto)
         {
@@ -109,17 +107,18 @@ namespace SmartVenue.Business.Services.Venues
             employee.CanScanTickets = dto.CanScanTickets;
             employee.CanRegisterWalkIn = dto.CanRegisterWalkIn;
             employee.CanAdjustOccupancy = dto.CanAdjustOccupancy;
+            employee.CanConfirmCashPayments = dto.CanConfirmCashPayments;
+            employee.UpdatedAt = DateTime.UtcNow;
+            employee.UpdatedBy = _currentUser.UserId;
 
             await _context.SaveChangesAsync();
 
             return MapToDto(employee);
         }
 
-        // Deactivate an employee
-        public async Task<bool> DeactivateEmployeeAsync(int employeeId)
+        public async Task<bool> DeactivateVenueEmployeeAsync(int employeeId)
         {
             var employee = await _context.VenueEmployees
-                .Include(e => e.Venue)
                 .FirstOrDefaultAsync(e => e.Id == employeeId);
 
             if (employee == null)
@@ -131,18 +130,30 @@ namespace SmartVenue.Business.Services.Venues
                 return false;
 
             employee.IsActive = false;
+            employee.UpdatedAt = DateTime.UtcNow;
+            employee.UpdatedBy = _currentUser.UserId;
 
             await _context.SaveChangesAsync();
 
             return true;
         }
 
-        // Check whether an employee has a specific permission
         public async Task<bool> HasPermissionAsync(
             int userId,
             int venueId,
             string permission)
         {
+            var normalized = permission?.Trim().ToLowerInvariant();
+
+            if (normalized is not ("canscantickets" or "canregisterwalkin" or
+                                   "canadjustoccupancy" or "canconfirmcashpayments"))
+                return false;
+
+            // The owner implicitly holds every permission of his venue.
+            var ownerId = await _venueCatalog.GetVenueOwnerIdAsync(venueId);
+            if (ownerId == userId)
+                return true;
+
             var employee = await _context.VenueEmployees
                 .AsNoTracking()
                 .FirstOrDefaultAsync(e =>
@@ -153,13 +164,51 @@ namespace SmartVenue.Business.Services.Venues
             if (employee == null)
                 return false;
 
-            return permission?.Trim().ToLowerInvariant() switch
+            return normalized switch
             {
                 "canscantickets" => employee.CanScanTickets,
                 "canregisterwalkin" => employee.CanRegisterWalkIn,
                 "canadjustoccupancy" => employee.CanAdjustOccupancy,
+                "canconfirmcashpayments" => employee.CanConfirmCashPayments,
                 _ => false
             };
+        }
+
+        public async Task<List<int>> GetManagedVenueIdsAsync(int userId, string permission)
+        {
+            var ids = await _venueCatalog.GetOwnedVenueIdsAsync(userId);
+
+            var normalized = permission?.Trim().ToLowerInvariant();
+
+            var employeeVenueIds = await _context.VenueEmployees
+                .AsNoTracking()
+                .Where(e => e.UserId == userId && e.IsActive &&
+                    ((normalized == "canscantickets" && e.CanScanTickets) ||
+                     (normalized == "canregisterwalkin" && e.CanRegisterWalkIn) ||
+                     (normalized == "canadjustoccupancy" && e.CanAdjustOccupancy) ||
+                     (normalized == "canconfirmcashpayments" && e.CanConfirmCashPayments)))
+                .Select(e => e.VenueId)
+                .ToListAsync();
+
+            return ids.Union(employeeVenueIds).Distinct().ToList();
+        }
+
+        public async Task<List<int>> GetEmployeeVenueIdsAsync(int userId)
+        {
+            return await _context.VenueEmployees
+                .AsNoTracking()
+                .Where(e => e.UserId == userId && e.IsActive)
+                .Select(e => e.VenueId)
+                .ToListAsync();
+        }
+
+        public async Task<List<int>> GetActiveEmployeeUserIdsAsync(int venueId)
+        {
+            return await _context.VenueEmployees
+                .AsNoTracking()
+                .Where(e => e.VenueId == venueId && e.IsActive)
+                .Select(e => e.UserId)
+                .ToListAsync();
         }
 
         // Verify that the current user owns the venue
@@ -171,19 +220,16 @@ namespace SmartVenue.Business.Services.Venues
                 throw new UnauthorizedAccessException(
                     "You must be logged in.");
 
-            var venue = await _context.Venues
-                .AsNoTracking()
-                .FirstOrDefaultAsync(v => v.Id == venueId);
+            var ownerId = await _venueCatalog.GetVenueOwnerIdAsync(venueId);
 
-            if (venue == null)
+            if (ownerId == null)
                 throw new Exception("Venue not found.");
 
-            if (venue.OwnerId != userId.Value)
+            if (ownerId.Value != userId.Value)
                 throw new UnauthorizedAccessException(
                     "You are not allowed to manage employees for this venue.");
         }
 
-        // Get employee DTO
         private async Task<VenueEmployeeDto> GetEmployeeDtoAsync(int employeeId)
         {
             var employee = await _context.VenueEmployees
@@ -194,7 +240,6 @@ namespace SmartVenue.Business.Services.Venues
             return MapToDto(employee);
         }
 
-        // Map entity to DTO
         private static VenueEmployeeDto MapToDto(VenueEmployee employee)
         {
             return new VenueEmployeeDto
@@ -207,7 +252,8 @@ namespace SmartVenue.Business.Services.Venues
                 IsActive = employee.IsActive,
                 CanScanTickets = employee.CanScanTickets,
                 CanRegisterWalkIn = employee.CanRegisterWalkIn,
-                CanAdjustOccupancy = employee.CanAdjustOccupancy
+                CanAdjustOccupancy = employee.CanAdjustOccupancy,
+                CanConfirmCashPayments = employee.CanConfirmCashPayments
             };
         }
     }

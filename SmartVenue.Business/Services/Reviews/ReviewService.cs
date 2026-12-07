@@ -1,10 +1,14 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using SmartVenue.Business.Constants;
+using SmartVenue.Business.DTOs.Administration;
 using SmartVenue.Business.DTOs.Reviews;
 using SmartVenue.Business.Entities.Reviews;
 using SmartVenue.Business.Enums;
 using SmartVenue.Business.Interfaces;
 using SmartVenue.Business.Interfaces.Reviews;
+using SmartVenue.Business.Interfaces.Administration;
 using SmartVenue.Business.Interfaces.Venues;
+using SmartVenue.Business.Interfaces.Visits;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -13,21 +17,29 @@ namespace SmartVenue.Business.Services.Reviews
 {
     public class ReviewService : IReviewService
     {
-        // TODO: read ReviewEditWindowDays from PlatformSetting (Member 5).
-        private const int EditWindowDays = 7;
+        private const int FallbackEditWindowDays = 7;
 
         private readonly IAppDbContext _context;
         private readonly ICurrentUserService _currentUser;
         private readonly IVenueManagementService _venueManagementService;
+        private readonly IVenueCatalogService _venueCatalog;
+        private readonly IVisitService _visitService;
+        private readonly IPlatformSettingsReader _settings;
 
         public ReviewService(
             IAppDbContext context,
             ICurrentUserService currentUser,
-            IVenueManagementService venueManagementService)
+            IVenueManagementService venueManagementService,
+            IVenueCatalogService venueCatalog,
+            IVisitService visitService,
+            IPlatformSettingsReader settings)
         {
             _context = context;
             _currentUser = currentUser;
             _venueManagementService = venueManagementService;
+            _venueCatalog = venueCatalog;
+            _visitService = visitService;
+            _settings = settings;
         }
 
         public async Task<ReviewDto> CreateReviewAsync(CreateReviewDto dto)
@@ -35,20 +47,16 @@ namespace SmartVenue.Business.Services.Reviews
             var userId = RequireUserId();
             ValidateReview(dto.Rating, dto.Comment);
 
-            var venueExists = await _context.Venues
-                .AnyAsync(v => v.Id == dto.VenueId);
+            var venuePolicy = await _venueCatalog.GetVenuePolicyAsync(dto.VenueId);
 
-            if (!venueExists)
+            if (venuePolicy == null)
                 throw new Exception("Venue not found.");
 
-            var venuePolicy = await _venueManagementService.GetVenuePolicyAsync(dto.VenueId);
-
-            if (venuePolicy == null || !venuePolicy.AllowReviews)
+            if (!venuePolicy.AllowReviews)
                 throw new Exception("Reviews are disabled for this venue.");
 
-            // TODO(Member 3): replace with IVisitService.HasCompletedVisitAsync
-            // once it is merged. Reading Visits directly keeps the build green.
-            if (!await IsCompletedVisitOfCustomerAsync(
+            // Access contract: the visit must be Completed and belong to this customer and venue.
+            if (!await _visitService.HasCompletedVisitAsync(
                     userId, dto.VenueId, dto.VisitId))
                 throw new Exception(
                     "You can only review a venue after a completed visit.");
@@ -79,7 +87,7 @@ namespace SmartVenue.Business.Services.Reviews
 
             await _context.Reviews.AddAsync(review);
             await _context.SaveChangesAsync();
-            await _venueManagementService.UpdateVenueRatingAsync(dto.VenueId);
+            await RefreshVenueRatingAsync(dto.VenueId);
             return await MapAsync(review);
         }
 
@@ -101,7 +109,10 @@ namespace SmartVenue.Business.Services.Reviews
             if (review.Status != ReviewStatus.Published)
                 throw new Exception("This review can no longer be edited.");
 
-            if (DateTime.UtcNow > review.CreatedAt.AddDays(EditWindowDays))
+            var editWindowDays = await _settings.GetIntAsync(
+                PlatformSettingKeys.ReviewEditWindowDays, FallbackEditWindowDays);
+
+            if (DateTime.UtcNow > review.CreatedAt.AddDays(editWindowDays))
                 throw new Exception("The edit window for this review has ended.");
 
             review.Rating = dto.Rating;
@@ -109,7 +120,7 @@ namespace SmartVenue.Business.Services.Reviews
             review.UpdatedAt = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();
-            await _venueManagementService.UpdateVenueRatingAsync(review.VenueId);
+            await RefreshVenueRatingAsync(review.VenueId);
             return await MapAsync(review);
         }
 
@@ -217,17 +228,96 @@ namespace SmartVenue.Business.Services.Reviews
                 throw new Exception("Comment is too long (max 1000 characters).");
         }
 
-        private async Task<bool> IsCompletedVisitOfCustomerAsync(
-            int customerId, int venueId, int visitId)
+        // ReviewService computes the summary from its own table and writes it through the Venues interface.
+        private async Task RefreshVenueRatingAsync(int venueId)
         {
-            return await _context.Visits
-                .AsNoTracking()
-                .AnyAsync(v =>
-                    v.Id == visitId &&
-                    v.VenueId == venueId &&
-                    v.Status == VisitStatus.Completed &&
-                    v.Booking != null &&
-                    v.Booking.CustomerId == customerId);
+            var summary = await GetVenueRatingSummaryAsync(venueId);
+
+            await _venueManagementService.UpdateVenueRatingAsync(
+                venueId,
+                (decimal)summary.AverageRating,
+                summary.ReviewCount);
+        }
+
+        // ---------------- admin contract ----------------
+
+        public async Task<IReadOnlyList<ReportedReviewDto>> GetReportedReviewsAsync(
+            ReportStatus? status = null,
+            CancellationToken ct = default)
+        {
+            var query = _context.ReviewReports.AsNoTracking().AsQueryable();
+
+            if (status.HasValue)
+                query = query.Where(r => r.Status == status.Value);
+
+            return await query
+                .OrderByDescending(r => r.CreatedAt)
+                .Select(r => new ReportedReviewDto
+                {
+                    ReportId = r.Id,
+                    ReviewId = r.ReviewId,
+                    VenueId = r.Review.VenueId,
+                    VenueName = r.Review.Venue.Name,
+                    Rating = r.Review.Rating,
+                    Comment = r.Review.Comment,
+                    ReviewStatus = r.Review.Status,
+                    Reason = r.Reason,
+                    Details = r.Details,
+                    ReportStatus = r.Status,
+                    ReportedAt = r.CreatedAt
+                })
+                .ToListAsync(ct);
+        }
+
+        public async Task<ReviewReportResolutionDto> ResolveReviewReportAsync(
+            int reportId,
+            ResolveReviewReportDto dto,
+            int resolvedByUserId,
+            CancellationToken ct = default)
+        {
+            var report = await _context.ReviewReports
+                .Include(r => r.Review)
+                .FirstOrDefaultAsync(r => r.Id == reportId, ct)
+                ?? throw new InvalidOperationException("Report not found.");
+
+            if (report.Status != ReportStatus.Open)
+                throw new InvalidOperationException("This report is already resolved.");
+
+            if (dto.NewReviewStatus == ReviewStatus.Published)
+                throw new InvalidOperationException("Use Hidden or Removed, or leave empty to dismiss the report.");
+
+            var now = DateTime.UtcNow;
+
+            report.ResolvedByUserId = resolvedByUserId;
+            report.ResolutionNote = dto.ResolutionNote?.Trim();
+            report.ResolvedAt = now;
+            report.UpdatedAt = now;
+
+            if (dto.NewReviewStatus.HasValue)
+            {
+                report.Status = ReportStatus.ActionTaken;
+                report.Review.Status = dto.NewReviewStatus.Value;
+                report.Review.ModeratedByUserId = resolvedByUserId;
+                report.Review.UpdatedAt = now;
+            }
+            else
+            {
+                report.Status = ReportStatus.Dismissed;
+            }
+
+            await _context.SaveChangesAsync(ct);
+
+            // Hidden / removed reviews leave the average.
+            await RefreshVenueRatingAsync(report.Review.VenueId);
+
+            return new ReviewReportResolutionDto
+            {
+                ReportId = report.Id,
+                ReviewId = report.ReviewId,
+                VenueId = report.Review.VenueId,
+                ReviewStatus = report.Review.Status,
+                ReportStatus = report.Status
+            };
         }
 
         private async Task<ReviewDto> MapAsync(Review review)

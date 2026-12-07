@@ -3,11 +3,17 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using SmartVenue.Business.Constants;
+using SmartVenue.Business.DTOs.Administration;
 using SmartVenue.Business.DTOs.Venue;
 using SmartVenue.Business.Entities.Venues;
 using SmartVenue.Business.Enums;
 using SmartVenue.Business.Interfaces;
+using SmartVenue.Business.Interfaces.Administration;
+using SmartVenue.Business.Interfaces.Booking;
+using SmartVenue.Business.Interfaces.Payments;
 using SmartVenue.Business.Interfaces.Venues;
+using SmartVenue.Business.Interfaces.Visits;
 
 namespace SmartVenue.Business.Services.Venues
 {
@@ -16,10 +22,31 @@ namespace SmartVenue.Business.Services.Venues
         private readonly IAppDbContext _context;
         private readonly ICurrentUserService _currentUser;
 
-        public VenueManagementService(IAppDbContext context, ICurrentUserService currentUser)
+        private readonly IAuditService _audit;
+        private readonly IOccupancyService _occupancy;
+
+        // Dashboard numbers come from the owners' interfaces (Booking / Payments / Access).
+        // Lazy: those services call back into Venues, so a constructor cycle must be avoided.
+        private readonly Lazy<IBookingService> _bookings;
+        private readonly Lazy<IPaymentService> _payments;
+        private readonly Lazy<IVisitService> _visits;
+
+        public VenueManagementService(
+            IAppDbContext context,
+            ICurrentUserService currentUser,
+            IAuditService audit,
+            IOccupancyService occupancy,
+            Lazy<IBookingService> bookings,
+            Lazy<IPaymentService> payments,
+            Lazy<IVisitService> visits)
         {
             _context = context;
             _currentUser = currentUser;
+            _audit = audit;
+            _occupancy = occupancy;
+            _bookings = bookings;
+            _payments = payments;
+            _visits = visits;
         }
 
         public async Task<VenueDto> CreateVenueAsync(CreateVenueDto dto)
@@ -69,6 +96,16 @@ namespace SmartVenue.Business.Services.Venues
             if (venue == null)
                 return null;
 
+            var oldValues = new
+            {
+                venue.Name,
+                venue.Address,
+                venue.City,
+                venue.TotalCapacity,
+                venue.Status,
+                venue.IsContracted
+            };
+
             venue.Name = dto.Name.Trim();
             venue.Description = dto.Description?.Trim();
             venue.VenueType = dto.VenueType;
@@ -81,6 +118,30 @@ namespace SmartVenue.Business.Services.Venues
             venue.UpdatedBy = _currentUser.UserId;
 
             await _context.SaveChangesAsync();
+
+            // AuditLog: venue data and capacity changes (V2 list).
+            var newValues = new
+            {
+                venue.Name,
+                venue.Address,
+                venue.City,
+                venue.TotalCapacity,
+                venue.Status,
+                venue.IsContracted
+            };
+
+            await _audit.CreateAuditLogAsync(new CreateAuditLogDto
+            {
+                Action = oldValues.TotalCapacity != venue.TotalCapacity
+                    ? AuditActions.VenueCapacityChanged
+                    : AuditActions.VenueUpdated,
+                EntityType = nameof(Venue),
+                EntityId = venue.Id.ToString(),
+                VenueId = venue.Id,
+                OldValues = oldValues,
+                NewValues = newValues
+            });
+
             return MapToDto(venue);
         }
 
@@ -115,12 +176,7 @@ namespace SmartVenue.Business.Services.Venues
             if (venue == null)
                 return null;
 
-            var insideNow = await _context.OccupancyRecords
-                .Where(o => o.VenueId == venueId)
-                .OrderByDescending(o => o.RecordedAt)
-                .ThenByDescending(o => o.Id)
-                .Select(o => (int?)o.OccupancyCount)
-                .FirstOrDefaultAsync() ?? 0;
+            var insideNow = await _occupancy.GetCurrentOccupancyAsync(venueId);
 
             var primaryImg = venue.Images.FirstOrDefault(i => i.IsPrimary)?.Url
                 ?? venue.Images.FirstOrDefault()?.Url
@@ -151,7 +207,11 @@ namespace SmartVenue.Business.Services.Venues
                     VenueId = venue.Policy.VenueId,
                     CancellationCutoffMinutes = venue.Policy.CancellationCutoffMinutes,
                     MaxPartySize = venue.Policy.MaxPartySize,
-                    RequiresPayment = venue.Policy.RequiresPayment
+                    RequiresPayment = venue.Policy.RequiresPayment,
+                    HoldMinutes = venue.Policy.HoldMinutes,
+                    WaitingListOfferMinutes = venue.Policy.WaitingListOfferMinutes,
+                    AllowReviews = venue.Policy.AllowReviews,
+                    ShowPublicOccupancy = venue.Policy.ShowPublicOccupancy
                 },
                 Images = venue.Images.OrderBy(i => i.SortOrder).Select(i => new VenueImageDto
                 {
@@ -252,36 +312,18 @@ namespace SmartVenue.Business.Services.Venues
             return true;
         }
 
-        public async Task<VenuePolicyDto?> GetVenuePolicyAsync(int venueId)
-        {
-            var policy = await _context.VenuePolicies
-                .FirstOrDefaultAsync(p => p.VenueId == venueId);
-
-            if (policy == null)
-                return null;
-
-            return new VenuePolicyDto
-            {
-                VenueId = policy.VenueId,
-                CancellationCutoffMinutes = policy.CancellationCutoffMinutes,
-                MaxPartySize = policy.MaxPartySize,
-                RequiresPayment = policy.RequiresPayment
-            };
-        }
-
         public async Task<VenuePolicyDto> UpdateVenuePolicyAsync(int venueId, VenuePolicyDto dto)
         {
             var policy = await _context.VenuePolicies
                 .FirstOrDefaultAsync(p => p.VenueId == venueId);
+
+            object? oldValues = null;
 
             if (policy == null)
             {
                 policy = new VenuePolicy
                 {
                     VenueId = venueId,
-                    CancellationCutoffMinutes = dto.CancellationCutoffMinutes,
-                    MaxPartySize = dto.MaxPartySize,
-                    RequiresPayment = dto.RequiresPayment,
                     CreatedAt = DateTime.UtcNow,
                     CreatedBy = _currentUser.UserId
                 };
@@ -289,27 +331,35 @@ namespace SmartVenue.Business.Services.Venues
             }
             else
             {
-                policy.CancellationCutoffMinutes = dto.CancellationCutoffMinutes;
-                policy.MaxPartySize = dto.MaxPartySize;
-                policy.RequiresPayment = dto.RequiresPayment;
-                policy.HoldMinutes = dto.HoldMinutes;
-                policy.WaitingListOfferMinutes = dto.WaitingListOfferMinutes;
-                policy.AllowReviews = dto.AllowReviews;
-                policy.ShowPublicOccupancy = dto.ShowPublicOccupancy;
+                oldValues = MapPolicyDto(policy);
                 policy.UpdatedAt = DateTime.UtcNow;
                 policy.UpdatedBy = _currentUser.UserId;
-                policy.RequiresPayment = dto.RequiresPayment;
             }
+
+            policy.CancellationCutoffMinutes = dto.CancellationCutoffMinutes;
+            policy.MaxPartySize = dto.MaxPartySize;
+            policy.RequiresPayment = dto.RequiresPayment;
+            policy.HoldMinutes = dto.HoldMinutes;
+            policy.WaitingListOfferMinutes = dto.WaitingListOfferMinutes;
+            policy.AllowReviews = dto.AllowReviews;
+            policy.ShowPublicOccupancy = dto.ShowPublicOccupancy;
 
             await _context.SaveChangesAsync();
 
-            return new VenuePolicyDto
+            var result = MapPolicyDto(policy);
+
+            // AuditLog: venue policy changes (V2 list).
+            await _audit.CreateAuditLogAsync(new CreateAuditLogDto
             {
-                VenueId = policy.VenueId,
-                CancellationCutoffMinutes = policy.CancellationCutoffMinutes,
-                MaxPartySize = policy.MaxPartySize,
-                RequiresPayment = policy.RequiresPayment
-            };
+                Action = AuditActions.VenuePolicyUpdated,
+                EntityType = nameof(VenuePolicy),
+                EntityId = venueId.ToString(),
+                VenueId = venueId,
+                OldValues = oldValues,
+                NewValues = result
+            });
+
+            return result;
         }
 
         public async Task<List<VenueDto>> GetVenuesByOwnerAsync(int ownerId)
@@ -348,40 +398,24 @@ namespace SmartVenue.Business.Services.Venues
             var todayStart = DateTime.UtcNow.Date;
             var tomorrowStart = todayStart.AddDays(1);
 
-            var insideNow = await _context.OccupancyRecords
-                .AsNoTracking()
-                .Where(o => o.VenueId == venueId)
-                .OrderByDescending(o => o.RecordedAt)
-                .ThenByDescending(o => o.Id)
-                .Select(o => (int?)o.OccupancyCount)
-                .FirstOrDefaultAsync() ?? 0;
+            // Every number comes from the interface of the module that owns the data.
+            var insideNow = await _occupancy.GetCurrentOccupancyAsync(venueId);
 
-            var visitorsToday = await _context.Visits
-                .AsNoTracking()
-                .Where(v => v.VenueId == venueId && v.CheckInAt >= todayStart && v.CheckInAt < tomorrowStart)
-                .SumAsync(v => (int?)v.PartySize) ?? 0;
-
-            var bookingsTodayQuery = _context.Bookings
-                .AsNoTracking()
-                .Where(b =>
-                    b.VenueId == venueId &&
-                    b.Status == BookingStatus.Confirmed &&
-                    b.CreatedAt >= todayStart &&
-                    b.CreatedAt < tomorrowStart);
-
-            var bookingsToday = await bookingsTodayQuery.CountAsync();
-            var revenueToday = await bookingsTodayQuery.SumAsync(b => (decimal?)b.TotalAmount) ?? 0m;
+            var visitStats = await _visits.Value.GetVisitStatsAsync(venueId, todayStart, tomorrowStart);
+            var bookingStats = await _bookings.Value.GetBookingStatsAsync(venueId, todayStart, tomorrowStart);
+            var revenue = await _payments.Value.GetRevenueAsync(venueId, todayStart, tomorrowStart);
 
             return new VenueDashboardStatsDto
             {
                 InsideNow = insideNow,
-                VisitorsToday = visitorsToday,
-                BookingsToday = bookingsToday,
-                RevenueToday = revenueToday
+                VisitorsToday = (int)Math.Round(visitStats.TotalVisits * visitStats.AveragePartySize),
+                BookingsToday = bookingStats.ConfirmedBookings + bookingStats.CompletedBookings,
+                RevenueToday = revenue.TotalRevenue
             };
         }
 
-        public async Task<bool> UpdateVenueRatingAsync(int venueId)
+        // Member 4 (ReviewService) computes the summary from its own tables and writes it here.
+        public async Task<bool> UpdateVenueRatingAsync(int venueId, decimal averageRating, int reviewCount)
         {
             var venue = await _context.Venues
                 .FirstOrDefaultAsync(v => v.Id == venueId);
@@ -389,19 +423,8 @@ namespace SmartVenue.Business.Services.Venues
             if (venue == null)
                 return false;
 
-            var stats = await _context.Reviews
-                .AsNoTracking()
-                .Where(r => r.VenueId == venueId && r.Status == ReviewStatus.Published)
-                .GroupBy(r => r.VenueId)
-                .Select(g => new
-                {
-                    Count = g.Count(),
-                    Avg = g.Average(r => (double)r.Rating)
-                })
-                .FirstOrDefaultAsync();
-
-            venue.ReviewCount = stats?.Count ?? 0;
-            venue.AverageRating = stats == null ? 0m : Math.Round((decimal)stats.Avg, 2);
+            venue.AverageRating = Math.Clamp(Math.Round(averageRating, 2), 0m, 5m);
+            venue.ReviewCount = Math.Max(0, reviewCount);
             venue.UpdatedAt = DateTime.UtcNow;
             venue.UpdatedBy = _currentUser.UserId;
 
@@ -568,6 +591,10 @@ namespace SmartVenue.Business.Services.Venues
             var partnership = await _context.VenuePartnerships
                 .FirstOrDefaultAsync(p => p.VenueId == venueId);
 
+            var oldPartnership = partnership == null
+                ? null
+                : new { partnership.Status, partnership.CommissionPercent, partnership.ServiceFee };
+
             if (partnership == null)
             {
                 partnership = new VenuePartnership
@@ -603,6 +630,35 @@ namespace SmartVenue.Business.Services.Venues
             venue.UpdatedBy = _currentUser.UserId;
 
             await _context.SaveChangesAsync();
+
+            // AuditLog: partnership status / commission changes (V2 list).
+            if (oldPartnership == null || oldPartnership.Status != partnership.Status)
+            {
+                await _audit.CreateAuditLogAsync(new CreateAuditLogDto
+                {
+                    Action = AuditActions.PartnershipStatusChanged,
+                    EntityType = nameof(VenuePartnership),
+                    EntityId = venueId.ToString(),
+                    VenueId = venueId,
+                    OldValues = oldPartnership,
+                    NewValues = new { partnership.Status, partnership.CommissionPercent, partnership.ServiceFee }
+                });
+            }
+
+            if (oldPartnership == null || oldPartnership.CommissionPercent != partnership.CommissionPercent ||
+                oldPartnership.ServiceFee != partnership.ServiceFee)
+            {
+                await _audit.CreateAuditLogAsync(new CreateAuditLogDto
+                {
+                    Action = AuditActions.PartnershipCommissionChanged,
+                    EntityType = nameof(VenuePartnership),
+                    EntityId = venueId.ToString(),
+                    VenueId = venueId,
+                    OldValues = oldPartnership,
+                    NewValues = new { partnership.Status, partnership.CommissionPercent, partnership.ServiceFee }
+                });
+            }
+
             return MapPartnershipDto(partnership);
         }
 
