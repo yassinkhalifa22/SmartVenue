@@ -20,6 +20,9 @@ namespace SmartVenue.Business.Interfaces.Payments
             int paymentId);
 
         Task<List<PaymentDto>> GetPendingCashPaymentsAsync();
-        Task<RevenueDto> GetRevenueAsync(int venueId);
+        Task<RevenueDto> GetRevenueAsync(
+            int venueId,
+            DateTime? from = null,
+            DateTime? to = null);
     }
 }

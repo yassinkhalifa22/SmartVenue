@@ -12,13 +12,12 @@ namespace SmartVenue.Business.Interfaces.Venues
         Task<VenueDetailsDto?> GetVenueByIdAsync(int venueId);
         Task<VenueImageDto> AddVenueImageAsync(int venueId, VenueImageDto dto);
         Task<bool> RemoveVenueImageAsync(int imageId);
-        Task<VenuePolicyDto?> GetVenuePolicyAsync(int venueId);
         Task<VenuePolicyDto> UpdateVenuePolicyAsync(int venueId, VenuePolicyDto dto);
 
         Task<List<VenueDto>> GetVenuesByOwnerAsync(int ownerId);
         Task<bool> PublishVenueAsync(int venueId, int ownerId);
         Task<VenueDashboardStatsDto> GetVenueDashboardStatsAsync(int venueId);
-        Task<bool> UpdateVenueRatingAsync(int venueId);
+        Task<bool> UpdateVenueRatingAsync(int venueId, decimal averageRating, int reviewCount);
 
         Task<VenueOperatingHourDto> AddOperatingHourAsync(int venueId, VenueOperatingHourDto dto);
         Task<VenueOperatingHourDto?> UpdateOperatingHourAsync(int operatingHourId, VenueOperatingHourDto dto);

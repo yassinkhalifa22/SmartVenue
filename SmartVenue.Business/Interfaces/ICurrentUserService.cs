@@ -8,6 +8,8 @@ namespace SmartVenue.Business.Interfaces
     public interface ICurrentUserService
     {
         int? UserId { get; }
+        bool IsInRole(string role);
+
     }
 }
 

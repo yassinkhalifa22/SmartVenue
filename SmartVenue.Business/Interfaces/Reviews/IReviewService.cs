@@ -12,5 +12,16 @@ namespace SmartVenue.Business.Interfaces.Reviews
         Task<List<ReviewDto>> GetVenueReviewsAsync(int venueId);
         Task<ReviewReportDto> ReportReviewAsync(ReviewReportDto dto);
         Task<ReviewRatingSummaryDto> GetVenueRatingSummaryAsync(int venueId);
+
+        Task<IReadOnlyList<SmartVenue.Business.DTOs.Administration.ReportedReviewDto>> GetReportedReviewsAsync(
+            SmartVenue.Business.Enums.ReportStatus? status = null,
+            CancellationToken ct = default);
+
+  
+        Task<ReviewReportResolutionDto> ResolveReviewReportAsync(
+            int reportId,
+            SmartVenue.Business.DTOs.Administration.ResolveReviewReportDto dto,
+            int resolvedByUserId,
+            CancellationToken ct = default);
     }
 }

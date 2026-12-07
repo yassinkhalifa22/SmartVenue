@@ -24,7 +24,10 @@ namespace SmartVenue.Business.Interfaces.Booking
 
         Task<List<BookingDto>> GetVenueBookingsAsync(
                 int venueId);
-        Task<BookingStatsDto> GetBookingStatsAsync(int venueId);
+        Task<BookingStatsDto> GetBookingStatsAsync(
+            int venueId,
+            DateTime? from = null,
+            DateTime? to = null);
 
         Task<int> GetAvailableCapacityAsync(
             int sessionOccurrenceId);
@@ -32,9 +35,10 @@ namespace SmartVenue.Business.Interfaces.Booking
         Task<bool> ValidateBookingAsync(
             CreateBookingDto dto);
 
+
         Task<bool> ChangeBookingStatusAsync(
             int bookingId,
-            string newStatus,
+            SmartVenue.Business.Enums.BookingStatus newStatus,
             int? changedByUserId,
             string? reason);
     }

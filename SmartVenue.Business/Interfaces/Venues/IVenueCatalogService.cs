@@ -10,6 +10,9 @@ namespace SmartVenue.Business.Interfaces.Venues
         Task<VenueOfferingDto?> UpdateVenueOfferingAsync(int offeringId, UpdateVenueOfferingDto dto);
         Task<bool> DeleteVenueOfferingAsync(int offeringId);
         Task<List<VenueOfferingDto>> GetVenueOfferingsAsync(int venueId);
-        Task<bool> UpdateVenueRatingAsync(int venueId, decimal averageRating, int reviewCount);
+        Task<VenuePolicyDto?> GetVenuePolicyAsync(int venueId);
+
+        Task<int?> GetVenueOwnerIdAsync(int venueId);
+        Task<List<int>> GetOwnedVenueIdsAsync(int ownerId);
     }
 }
