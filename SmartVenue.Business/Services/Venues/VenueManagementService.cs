@@ -312,8 +312,19 @@ namespace SmartVenue.Business.Services.Venues
             return true;
         }
 
+        public async Task<VenuePolicyDto?> GetVenuePolicyAsync(int venueId)
+        {
+            var policy = await _context.VenuePolicies
+                .AsNoTracking()
+                .FirstOrDefaultAsync(p => p.VenueId == venueId);
+
+            return policy == null ? null : MapPolicyDto(policy);
+        }
+
         public async Task<VenuePolicyDto> UpdateVenuePolicyAsync(int venueId, VenuePolicyDto dto)
         {
+            ValidateRefundPolicy(dto);
+
             var policy = await _context.VenuePolicies
                 .FirstOrDefaultAsync(p => p.VenueId == venueId);
 
@@ -343,6 +354,13 @@ namespace SmartVenue.Business.Services.Venues
             policy.WaitingListOfferMinutes = dto.WaitingListOfferMinutes;
             policy.AllowReviews = dto.AllowReviews;
             policy.ShowPublicOccupancy = dto.ShowPublicOccupancy;
+            policy.RefundPolicyType = dto.RefundPolicyType;
+            policy.FullRefundCutoffMinutes = dto.RefundPolicyType == RefundPolicyType.None
+                ? null
+                : dto.FullRefundCutoffMinutes;
+            policy.PartialRefundPercent = dto.RefundPolicyType == RefundPolicyType.Tiered
+                ? dto.PartialRefundPercent
+                : null;
 
             await _context.SaveChangesAsync();
 
@@ -695,8 +713,31 @@ namespace SmartVenue.Business.Services.Venues
             HoldMinutes = policy.HoldMinutes,
             WaitingListOfferMinutes = policy.WaitingListOfferMinutes,
             AllowReviews = policy.AllowReviews,
-            ShowPublicOccupancy = policy.ShowPublicOccupancy
+            ShowPublicOccupancy = policy.ShowPublicOccupancy,
+            RefundPolicyType = policy.RefundPolicyType,
+            FullRefundCutoffMinutes = policy.FullRefundCutoffMinutes,
+            PartialRefundPercent = policy.PartialRefundPercent
         };
+
+        private static void ValidateRefundPolicy(VenuePolicyDto dto)
+        {
+            if (dto.FullRefundCutoffMinutes.HasValue && dto.FullRefundCutoffMinutes.Value < 0)
+                throw new ArgumentException("Full refund cutoff minutes cannot be negative.");
+
+            if (dto.PartialRefundPercent.HasValue && (dto.PartialRefundPercent.Value < 0m || dto.PartialRefundPercent.Value > 100m))
+                throw new ArgumentException("Partial refund percent must be between 0 and 100.");
+
+            if (dto.RefundPolicyType == RefundPolicyType.Full && !dto.FullRefundCutoffMinutes.HasValue)
+                throw new ArgumentException("Full refund policy requires specifying full refund cutoff minutes.");
+
+            if (dto.RefundPolicyType == RefundPolicyType.Tiered)
+            {
+                if (!dto.FullRefundCutoffMinutes.HasValue)
+                    throw new ArgumentException("Tiered refund policy requires specifying full refund cutoff minutes.");
+                if (!dto.PartialRefundPercent.HasValue)
+                    throw new ArgumentException("Tiered refund policy requires specifying partial refund percentage.");
+            }
+        }
 
         private static VenueOperatingHourDto MapOperatingHourDto(VenueOperatingHour hour) => new()
         {

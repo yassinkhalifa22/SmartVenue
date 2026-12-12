@@ -1,6 +1,6 @@
 @model SmartVenue.Business.DTOs.Venue.VenueListItemDto
 
-<div class="bg-white rounded-[12px] border border-[#E2E8F0] overflow-hidden hover:shadow-md transition flex flex-col justify-between">
+<div data-venue-id="@Model.Id" class="bg-white rounded-[12px] border border-[#E2E8F0] overflow-hidden hover:shadow-md transition flex flex-col justify-between">
     <div>
         <div class="h-48 relative bg-slate-100">
             <img src="@Model.PrimaryImageUrl" alt="@Model.Name" class="w-full h-full object-cover">
@@ -22,29 +22,39 @@
                 }
             </div>
 
-            @if (Model.ShowPublicOccupancy)
-            {
-                <div class="absolute top-3 end-3">
-                    @if (Model.OccupancyPercentage < Model.CrowdModerateThresholdPct)
-                    {
-                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#D5F5EF] text-[#0F766E]">
-                            <span class="w-1.5 h-1.5 rounded-full bg-[#0F766E]"></span> Available (@Model.OccupancyPercentage%)
-                        </span>
-                    }
-                    else if (Model.OccupancyPercentage < Model.CrowdBusyThresholdPct)
-                    {
-                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">
-                            <span class="w-1.5 h-1.5 rounded-full bg-amber-600"></span> Crowded (@Model.OccupancyPercentage%)
-                        </span>
-                    }
-                    else
-                    {
-                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-800">
-                            <span class="w-1.5 h-1.5 rounded-full bg-red-600"></span> Full (@Model.OccupancyPercentage%)
-                        </span>
-                    }
-                </div>
-            }
+            <div class="absolute top-3 end-3">
+                @{
+                    var badgeStatus = Model.OccupancyStatus ?? "Available";
+                    var pctSuffix = Model.CanViewExactOccupancy ? $" ({Model.OccupancyPercentage}%)" : "";
+                }
+                @if (string.Equals(badgeStatus, "Full", StringComparison.OrdinalIgnoreCase))
+                {
+                    <span id="venue-occupancy-badge-@Model.Id"
+                          data-venue-id="@Model.Id"
+                          data-show-exact="@Model.CanViewExactOccupancy.ToString().ToLowerInvariant()"
+                          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-800 shadow-xs">
+                        <span class="w-1.5 h-1.5 rounded-full bg-red-600"></span> Full@(pctSuffix)
+                    </span>
+                }
+                else if (string.Equals(badgeStatus, "Crowded", StringComparison.OrdinalIgnoreCase))
+                {
+                    <span id="venue-occupancy-badge-@Model.Id"
+                          data-venue-id="@Model.Id"
+                          data-show-exact="@Model.CanViewExactOccupancy.ToString().ToLowerInvariant()"
+                          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 shadow-xs">
+                        <span class="w-1.5 h-1.5 rounded-full bg-amber-600"></span> Crowded@(pctSuffix)
+                    </span>
+                }
+                else
+                {
+                    <span id="venue-occupancy-badge-@Model.Id"
+                          data-venue-id="@Model.Id"
+                          data-show-exact="@Model.CanViewExactOccupancy.ToString().ToLowerInvariant()"
+                          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#D5F5EF] text-[#0F766E] shadow-xs">
+                        <span class="w-1.5 h-1.5 rounded-full bg-[#0F766E]"></span> Available@(pctSuffix)
+                    </span>
+                }
+            </div>
         </div>
 
         <div class="p-5">

@@ -12,6 +12,7 @@ namespace SmartVenue.Business.Interfaces.Venues
         Task<VenueDetailsDto?> GetVenueByIdAsync(int venueId);
         Task<VenueImageDto> AddVenueImageAsync(int venueId, VenueImageDto dto);
         Task<bool> RemoveVenueImageAsync(int imageId);
+        Task<VenuePolicyDto?> GetVenuePolicyAsync(int venueId);
         Task<VenuePolicyDto> UpdateVenuePolicyAsync(int venueId, VenuePolicyDto dto);
 
         Task<List<VenueDto>> GetVenuesByOwnerAsync(int ownerId);

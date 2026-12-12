@@ -133,7 +133,10 @@ namespace SmartVenue.Business.Services.Venues
                     HoldMinutes = p.HoldMinutes,
                     WaitingListOfferMinutes = p.WaitingListOfferMinutes,
                     AllowReviews = p.AllowReviews,
-                    ShowPublicOccupancy = p.ShowPublicOccupancy
+                    ShowPublicOccupancy = p.ShowPublicOccupancy,
+                    RefundPolicyType = p.RefundPolicyType,
+                    FullRefundCutoffMinutes = p.FullRefundCutoffMinutes,
+                    PartialRefundPercent = p.PartialRefundPercent
                 })
                 .FirstOrDefaultAsync();
         }

@@ -14,6 +14,12 @@ namespace SmartVenue.Business.Interfaces.Visits
         /// <summary>One query for many venues (crowd filter in discovery).</summary>
         Task<Dictionary<int, int>> GetOccupancyForVenuesAsync(IReadOnlyCollection<int> venueIds);
 
+        /// <summary>V3 Venues -> Occupancy status contract ("Available" / "Crowded" / "Full") using PlatformSetting thresholds.</summary>
+        Task<string> GetOccupancyStatusAsync(int venueId);
+
+        /// <summary>V3 batch occupancy status lookup for many venues ("Available" / "Crowded" / "Full").</summary>
+        Task<Dictionary<int, string>> GetOccupancyStatusesAsync(IReadOnlyCollection<int> venueIds);
+
         Task<IReadOnlyList<OccupancyHistoryDto>> GetOccupancyHistoryAsync(
             int venueId,
             DateTime? from = null,

@@ -1948,6 +1948,9 @@ namespace SmartVenue.DataAccess.Migrations
                     b.Property<int?>("CreatedBy")
                         .HasColumnType("int");
 
+                    b.Property<int?>("FullRefundCutoffMinutes")
+                        .HasColumnType("int");
+
                     b.Property<int>("HoldMinutes")
                         .HasColumnType("int");
 
@@ -1956,6 +1959,15 @@ namespace SmartVenue.DataAccess.Migrations
 
                     b.Property<int>("MaxPartySize")
                         .HasColumnType("int");
+
+                    b.Property<decimal?>("PartialRefundPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<int>("RefundPolicyType")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
 
                     b.Property<bool>("RequiresPayment")
                         .HasColumnType("bit");
@@ -1974,7 +1986,12 @@ namespace SmartVenue.DataAccess.Migrations
 
                     b.HasKey("VenueId");
 
-                    b.ToTable("VenuePolicies");
+                    b.ToTable("VenuePolicies", t =>
+                        {
+                            t.HasCheckConstraint("CK_VenuePolicies_FullRefundCutoffMinutes_NonNegative", "[FullRefundCutoffMinutes] IS NULL OR [FullRefundCutoffMinutes] >= 0");
+
+                            t.HasCheckConstraint("CK_VenuePolicies_PartialRefundPercent_Range", "[PartialRefundPercent] IS NULL OR ([PartialRefundPercent] >= 0 AND [PartialRefundPercent] <= 100)");
+                        });
                 });
 
             modelBuilder.Entity("SmartVenue.Business.Entities.Venues.VenueSession", b =>

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using SmartVenue.Business.Enums;
 
 namespace SmartVenue.Business.DTOs.Venue
 {
@@ -22,5 +23,14 @@ namespace SmartVenue.Business.DTOs.Venue
 
         public bool AllowReviews { get; set; } = true;
         public bool ShowPublicOccupancy { get; set; } = true;
+
+        // ---- V3 Refund Policy ----
+        public RefundPolicyType RefundPolicyType { get; set; } = RefundPolicyType.None;
+
+        [Range(0, 10080, ErrorMessage = "Full refund cutoff minutes must be 0 or greater")]
+        public int? FullRefundCutoffMinutes { get; set; }
+
+        [Range(0, 100, ErrorMessage = "Partial refund percentage must be between 0 and 100")]
+        public decimal? PartialRefundPercent { get; set; }
     }
 }

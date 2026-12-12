@@ -121,6 +121,9 @@ namespace SmartVenue.Web.Controllers.Venue
                 RequiresPayment = policy?.RequiresPayment ?? false,
                 ShowPublicOccupancy = policy?.ShowPublicOccupancy ?? true,
                 AllowReviews = policy?.AllowReviews ?? true,
+                RefundPolicyType = policy?.RefundPolicyType ?? Business.Enums.RefundPolicyType.None,
+                FullRefundCutoffMinutes = policy?.FullRefundCutoffMinutes,
+                PartialRefundPercent = policy?.PartialRefundPercent
             };
 
             ViewBag.Venue = venue;
@@ -168,10 +171,27 @@ namespace SmartVenue.Web.Controllers.Venue
                 ShowPublicOccupancy = model.ShowPublicOccupancy,
                 AllowReviews = model.AllowReviews,
                 HoldMinutes = existingPolicy?.HoldMinutes ?? 15,
-                WaitingListOfferMinutes = existingPolicy?.WaitingListOfferMinutes ?? 10
+                WaitingListOfferMinutes = existingPolicy?.WaitingListOfferMinutes ?? 10,
+                RefundPolicyType = model.RefundPolicyType,
+                FullRefundCutoffMinutes = model.RefundPolicyType == Business.Enums.RefundPolicyType.None
+                    ? null
+                    : model.FullRefundCutoffMinutes,
+                PartialRefundPercent = model.RefundPolicyType == Business.Enums.RefundPolicyType.Tiered
+                    ? model.PartialRefundPercent
+                    : null
             };
 
-            await _venueManagementService.UpdateVenuePolicyAsync(model.VenueId, policyDto);
+            try
+            {
+                await _venueManagementService.UpdateVenuePolicyAsync(model.VenueId, policyDto);
+            }
+            catch (ArgumentException ex)
+            {
+                ModelState.AddModelError(string.Empty, ex.Message);
+                ViewBag.Venue = venue;
+                ViewBag.OwnerVenues = ownerVenues;
+                return View("Profile", model);
+            }
 
             TempData["SuccessMessage"] = "Venue profile and policy updated successfully!";
             return RedirectToAction(nameof(Profile), new { venueId = model.VenueId });

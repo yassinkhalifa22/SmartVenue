@@ -21,5 +21,10 @@ namespace SmartVenue.Business.Entities.Venues
         public int WaitingListOfferMinutes { get; set; } = 10;
         public bool AllowReviews { get; set; } = true;
         public bool ShowPublicOccupancy { get; set; } = true;
+
+        // ---- V3 ----
+        public Enums.RefundPolicyType RefundPolicyType { get; set; } = Enums.RefundPolicyType.None;
+        public int? FullRefundCutoffMinutes { get; set; }
+        public decimal? PartialRefundPercent { get; set; }
     }
 }

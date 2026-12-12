@@ -22,15 +22,21 @@ namespace SmartVenue.Business.Services.Venues
         private readonly IAppDbContext _context;
         private readonly IOccupancyService _occupancy;
         private readonly IPlatformSettingsReader _settings;
+        private readonly ICurrentUserService? _currentUser;
+        private readonly IVenueEmployeeService? _employees;
 
         public VenueDiscoveryService(
             IAppDbContext context,
             IOccupancyService occupancy,
-            IPlatformSettingsReader settings)
+            IPlatformSettingsReader settings,
+            ICurrentUserService? currentUser = null,
+            IVenueEmployeeService? employees = null)
         {
             _context = context;
             _occupancy = occupancy;
             _settings = settings;
+            _currentUser = currentUser;
+            _employees = employees;
         }
 
         public async Task<List<VenueListItemDto>> GetAllVenuesAsync()
@@ -40,11 +46,20 @@ namespace SmartVenue.Business.Services.Venues
                 .ThenByDescending(v => v.Id)
                 .ToListAsync();
 
+            var ids = venues.Select(v => v.Id).ToList();
             var (crowdedPct, fullPct) = await GetThresholdSettingsAsync();
-            var occupancyLookup = await _occupancy.GetOccupancyForVenuesAsync(venues.Select(v => v.Id).ToList());
+            var occupancyLookup = await _occupancy.GetOccupancyForVenuesAsync(ids);
+            var statusLookup = await _occupancy.GetOccupancyStatusesAsync(ids);
+            var staffVenueIds = await GetPrivilegedVenueIdsAsync();
 
             return venues
-                .Select(v => MapListItem(v, occupancyLookup.GetValueOrDefault(v.Id, 0), crowdedPct, fullPct))
+                .Select(v => MapListItem(
+                    v,
+                    occupancyLookup.GetValueOrDefault(v.Id, 0),
+                    statusLookup.GetValueOrDefault(v.Id, "Available"),
+                    crowdedPct,
+                    fullPct,
+                    staffVenueIds))
                 .ToList();
         }
 
@@ -117,19 +132,25 @@ namespace SmartVenue.Business.Services.Venues
                 .ThenByDescending(v => v.Id);
 
             var (crowdedPct, fullPct) = await GetThresholdSettingsAsync();
+            var staffVenueIds = await GetPrivilegedVenueIdsAsync();
 
             if (!string.IsNullOrWhiteSpace(filterDto.CrowdLevel))
             {
                 var candidates = await orderedQuery.ToListAsync();
-                var candidateOccupancy = await _occupancy.GetOccupancyForVenuesAsync(candidates.Select(v => v.Id).ToList());
-                var desiredCrowd = NormalizeCrowdFilter(filterDto.CrowdLevel);
+                var candidateIds = candidates.Select(v => v.Id).ToList();
+                var candidateOccupancy = await _occupancy.GetOccupancyForVenuesAsync(candidateIds);
+                var candidateStatuses = await _occupancy.GetOccupancyStatusesAsync(candidateIds);
+                var desiredStatus = NormalizeCrowdStatus(filterDto.CrowdLevel);
 
                 return candidates
-                    .Select(v => MapListItem(v, candidateOccupancy.GetValueOrDefault(v.Id, 0), crowdedPct, fullPct))
-                    .Where(item => string.Equals(
-                        ClassifyCrowdLevel(item.OccupancyPercentage, item.CrowdModerateThresholdPct, item.CrowdBusyThresholdPct),
-                        desiredCrowd,
-                        StringComparison.OrdinalIgnoreCase))
+                    .Select(v => MapListItem(
+                        v,
+                        candidateOccupancy.GetValueOrDefault(v.Id, 0),
+                        candidateStatuses.GetValueOrDefault(v.Id, "Available"),
+                        crowdedPct,
+                        fullPct,
+                        staffVenueIds))
+                    .Where(item => string.Equals(item.OccupancyStatus, desiredStatus, StringComparison.OrdinalIgnoreCase))
                     .Skip((pageNumber - 1) * pageSize)
                     .Take(pageSize)
                     .ToList();
@@ -140,9 +161,17 @@ namespace SmartVenue.Business.Services.Venues
                 .Take(pageSize)
                 .ToListAsync();
 
-            var occupancyLookup = await _occupancy.GetOccupancyForVenuesAsync(venues.Select(v => v.Id).ToList());
+            var venueIds = venues.Select(v => v.Id).ToList();
+            var occupancyLookup = await _occupancy.GetOccupancyForVenuesAsync(venueIds);
+            var statusLookup = await _occupancy.GetOccupancyStatusesAsync(venueIds);
             return venues
-                .Select(v => MapListItem(v, occupancyLookup.GetValueOrDefault(v.Id, 0), crowdedPct, fullPct))
+                .Select(v => MapListItem(
+                    v,
+                    occupancyLookup.GetValueOrDefault(v.Id, 0),
+                    statusLookup.GetValueOrDefault(v.Id, "Available"),
+                    crowdedPct,
+                    fullPct,
+                    staffVenueIds))
                 .ToList();
         }
 
@@ -167,8 +196,11 @@ namespace SmartVenue.Business.Services.Venues
                 return null;
 
             var (crowdedPct, fullPct) = await GetThresholdSettingsAsync();
-            var showOccupancy = venue.IsContracted || (venue.Policy?.ShowPublicOccupancy ?? false);
-            var insideNow = showOccupancy ? await _occupancy.GetCurrentOccupancyAsync(venueId) : 0;
+            var staffVenueIds = await GetPrivilegedVenueIdsAsync();
+            var publicOccupancyAllowed = venue.Policy?.ShowPublicOccupancy ?? venue.IsContracted;
+            var canViewExact = CanViewExactOccupancy(venue, publicOccupancyAllowed, staffVenueIds);
+            var insideNow = canViewExact ? await _occupancy.GetCurrentOccupancyAsync(venueId) : 0;
+            var occupancyStatus = await _occupancy.GetOccupancyStatusAsync(venueId);
 
             var primaryImg = venue.Images.FirstOrDefault(i => i.IsPrimary)?.Url
                 ?? venue.Images.FirstOrDefault()?.Url
@@ -194,6 +226,10 @@ namespace SmartVenue.Business.Services.Venues
                 AverageRating = venue.AverageRating,
                 ReviewCount = venue.ReviewCount,
                 InsideNow = insideNow,
+                CurrentOccupancy = insideNow,
+                ShowPublicOccupancy = publicOccupancyAllowed,
+                CanViewExactOccupancy = canViewExact,
+                OccupancyStatus = occupancyStatus,
                 CrowdedThresholdPct = crowdedPct,
                 FullThresholdPct = fullPct,
                 Policy = venue.Policy == null ? null : new VenuePolicyDto
@@ -205,7 +241,10 @@ namespace SmartVenue.Business.Services.Venues
                     HoldMinutes = venue.Policy.HoldMinutes,
                     WaitingListOfferMinutes = venue.Policy.WaitingListOfferMinutes,
                     AllowReviews = venue.Policy.AllowReviews,
-                    ShowPublicOccupancy = venue.Policy.ShowPublicOccupancy
+                    ShowPublicOccupancy = venue.Policy.ShowPublicOccupancy,
+                    RefundPolicyType = venue.Policy.RefundPolicyType,
+                    FullRefundCutoffMinutes = venue.Policy.FullRefundCutoffMinutes,
+                    PartialRefundPercent = venue.Policy.PartialRefundPercent
                 },
                 Partnership = venue.Partnership == null ? null : new VenuePartnershipDto
                 {
@@ -304,32 +343,59 @@ namespace SmartVenue.Business.Services.Venues
             return (crowdedPct, fullPct);
         }
 
-        private static string NormalizeCrowdFilter(string raw)
+        private static string NormalizeCrowdStatus(string raw)
         {
             var trimmed = raw.Trim();
-            if (trimmed.Equals("Available", StringComparison.OrdinalIgnoreCase)) return "Low";
-            if (trimmed.Equals("Crowded", StringComparison.OrdinalIgnoreCase)) return "Moderate";
-            if (trimmed.Equals("Full", StringComparison.OrdinalIgnoreCase)) return "Busy";
+            if (trimmed.Equals("Low", StringComparison.OrdinalIgnoreCase)) return "Available";
+            if (trimmed.Equals("Moderate", StringComparison.OrdinalIgnoreCase)) return "Crowded";
+            if (trimmed.Equals("Busy", StringComparison.OrdinalIgnoreCase)) return "Full";
             return trimmed;
         }
 
-        private static string ClassifyCrowdLevel(int occupancyPct, int moderateThresholdPct, int busyThresholdPct)
+        private async Task<HashSet<int>> GetPrivilegedVenueIdsAsync()
         {
-            if (occupancyPct >= busyThresholdPct)
-                return "Busy";
-            if (occupancyPct >= moderateThresholdPct)
-                return "Moderate";
-            return "Low";
+            var set = new HashSet<int>();
+            if (_currentUser?.UserId is not int userId || _employees == null)
+                return set;
+
+            var employeeVenueIds = await _employees.GetEmployeeVenueIdsAsync(userId);
+            foreach (var id in employeeVenueIds)
+                set.Add(id);
+
+            return set;
         }
 
-        private static VenueListItemDto MapListItem(Venue v, int insideNow, int crowdedPct, int fullPct)
+        private bool CanViewExactOccupancy(Venue venue, bool publicOccupancyAllowed, HashSet<int> staffVenueIds)
+        {
+            if (publicOccupancyAllowed)
+                return true;
+
+            if (_currentUser?.IsInRole("PlatformAdmin") == true)
+                return true;
+
+            if (_currentUser?.UserId is int userId &&
+                ((venue.OwnerId.HasValue && venue.OwnerId.Value == userId) || staffVenueIds.Contains(venue.Id)))
+                return true;
+
+            return false;
+        }
+
+        private VenueListItemDto MapListItem(
+            Venue v,
+            int insideNow,
+            string occupancyStatus,
+            int crowdedPct,
+            int fullPct,
+            HashSet<int> staffVenueIds)
         {
             var verifiedLink = v.ExternalBookingLinks
                 .Where(l => l.IsActive && l.IsVerified)
                 .OrderBy(l => l.Id)
                 .FirstOrDefault();
 
-            var showOccupancy = v.IsContracted || (v.Policy?.ShowPublicOccupancy ?? false);
+            var publicOccupancyAllowed = v.Policy?.ShowPublicOccupancy ?? v.IsContracted;
+            var canViewExact = CanViewExactOccupancy(v, publicOccupancyAllowed, staffVenueIds);
+            var visibleInsideNow = canViewExact ? insideNow : 0;
 
             return new VenueListItemDto
             {
@@ -344,13 +410,16 @@ namespace SmartVenue.Business.Services.Venues
                     ?? v.Images.FirstOrDefault()?.Url
                     ?? DefaultVenueImageUrl,
                 MinPrice = v.Offerings.Where(o => o.IsActive).Select(o => o.BasePrice).DefaultIfEmpty(0m).Min(),
-                InsideNow = showOccupancy ? insideNow : 0,
+                InsideNow = visibleInsideNow,
+                CurrentOccupancy = visibleInsideNow,
                 Rating = v.ReviewCount > 0 ? (double)v.AverageRating : 4.8,
                 AverageRating = v.AverageRating,
                 ReviewCount = v.ReviewCount,
                 IsContracted = v.IsContracted,
                 PartnershipStatus = v.Partnership?.Status,
-                ShowPublicOccupancy = showOccupancy,
+                ShowPublicOccupancy = publicOccupancyAllowed,
+                CanViewExactOccupancy = canViewExact,
+                OccupancyStatus = occupancyStatus,
                 CrowdModerateThresholdPct = crowdedPct,
                 CrowdBusyThresholdPct = fullPct,
                 PrimaryExternalBookingUrl = verifiedLink?.Url,

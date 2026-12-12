@@ -17,17 +17,20 @@ namespace SmartVenue.Business.Services.Visits
         private readonly ICurrentUserService _currentUser;
         private readonly IVenueEmployeeService _employees;
         private readonly IAuditService _audit;
+        private readonly IPlatformSettingsReader? _settings;
 
         public OccupancyService(
             IAppDbContext db,
             ICurrentUserService currentUser,
             IVenueEmployeeService employees,
-            IAuditService audit)
+            IAuditService audit,
+            IPlatformSettingsReader? settings = null)
         {
             _db = db;
             _currentUser = currentUser;
             _employees = employees;
             _audit = audit;
+            _settings = settings;
         }
 
         public async Task<int> GetCurrentOccupancyAsync(int venueId)
@@ -203,6 +206,56 @@ namespace SmartVenue.Business.Services.Visits
             });
 
             await transaction.CommitAsync();
+        }
+
+        public async Task<string> GetOccupancyStatusAsync(int venueId)
+        {
+            var map = await GetOccupancyStatusesAsync(new[] { venueId });
+            return map.GetValueOrDefault(venueId, "Available");
+        }
+
+        public async Task<Dictionary<int, string>> GetOccupancyStatusesAsync(IReadOnlyCollection<int> venueIds)
+        {
+            var result = new Dictionary<int, string>();
+            if (venueIds == null || venueIds.Count == 0)
+                return result;
+
+            var distinctIds = venueIds.Distinct().ToList();
+            var capacities = await _db.Venues
+                .AsNoTracking()
+                .Where(v => distinctIds.Contains(v.Id))
+                .Select(v => new { v.Id, v.TotalCapacity })
+                .ToDictionaryAsync(v => v.Id, v => v.TotalCapacity);
+
+            var occupancies = await GetOccupancyForVenuesAsync(distinctIds);
+            var crowdedThreshold = _settings != null
+                ? await _settings.GetIntAsync(PlatformSettingKeys.CrowdedThresholdPercent, 70)
+                : 70;
+            var fullThreshold = _settings != null
+                ? await _settings.GetIntAsync(PlatformSettingKeys.FullThresholdPercent, 90)
+                : 90;
+
+            foreach (var id in distinctIds)
+            {
+                var capacity = capacities.GetValueOrDefault(id, 0);
+                var current = occupancies.GetValueOrDefault(id, 0);
+                result[id] = ClassifyStatus(current, capacity, crowdedThreshold, fullThreshold);
+            }
+
+            return result;
+        }
+
+        private static string ClassifyStatus(int currentOccupancy, int totalCapacity, int crowdedPct, int fullPct)
+        {
+            if (totalCapacity <= 0)
+                return "Available";
+
+            var pct = (int)Math.Round((double)currentOccupancy / totalCapacity * 100);
+            if (pct >= fullPct || currentOccupancy >= totalCapacity)
+                return "Full";
+            if (pct >= crowdedPct)
+                return "Crowded";
+            return "Available";
         }
     }
 }

@@ -20,6 +20,10 @@ namespace SmartVenue.Business.DTOs.Venue
         public bool IsContracted { get; set; } = true;
         public PartnershipStatus? PartnershipStatus { get; set; }
         public bool ShowPublicOccupancy { get; set; } = true;
+        public bool CanViewExactOccupancy { get; set; } = true;
+        public string OccupancyStatus { get; set; } = "Available";
+        public string CrowdingStatus => OccupancyStatus;
+        public int CurrentOccupancy { get; set; }
         public int CrowdModerateThresholdPct { get; set; } = 50;
         public int CrowdBusyThresholdPct { get; set; } = 80;
         public string? PrimaryExternalBookingUrl { get; set; }
